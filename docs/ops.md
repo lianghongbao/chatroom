@@ -181,6 +181,65 @@ MySQL 的 `max_connections` 要配得比这大（默认 151 不够）。调大�
 > Duration 用 **proto 格式**（`1800s` = 30 分钟），不能写 `30m` —— protojson 只认
 > s / ms / us / ns。bool 同理不能走 `${VAR}` 占位符。
 
+## 本地开发环境
+
+本地跑 chatroom 需要四个依赖：MySQL、Redis、Nacos、Jaeger。
+怎么起取决于你自己的环境 —— 仓库不提供本地编排文件，
+`deploy/docker-compose.yml` 是**生产**编排（nacos + 五个业务容器），
+不含 MySQL / Redis。
+
+各依赖的约定：
+
+| 组件 | 默认端口 | 说明 |
+|---|---|---|
+| MySQL | 3306 | 库名 `chat`，字符集 utf8mb4 + `utf8mb4_bin` 排序规则 |
+| Redis | 6379 | DB 号 2（见 `pkg/tools/dev-env.mk` 的 `REDIS_DB`） |
+| Nacos | 8848 | 命名空间和账号见 `pkg/tools/dev-env.mk` |
+| Jaeger | 4317 | OTLP gRPC 端点，**必须带 `http://` 前缀** |
+
+MySQL 的排序规则要是 `utf8mb4_bin` —— 默认的 `utf8mb4_general_ci` 让
+"User" 和 "user" 变成同一个用户。
+
+Redis 的 DB 号跟同实例上的别的应用分开 —— Redis Pub/Sub **不按 DB 号隔离**，
+同实例的别的应用发消息会被收到。业务 key 一律走 `pkg/keys` 的前缀。
+
+等 MySQL 就绪要**真的查一次库**（`mysql -e 'select 1'`），
+不能用 `mysqladmin ping` —— ping 在密码错、账号不存在的时候照样返回 0
+（它只测「进程在不在」），用它判就绪等于没判。
+
+### 启动
+
+底座起来之后，起五个业务服务：
+
+```bash
+make run-all       # 后台起，按依赖顺序
+make stop-all      # 停
+```
+
+`run-all` 按依赖顺序依次拉起 `user` → `conversation` → `message` →
+`ws-gateway` → `friend` —— 后面的服务要经 nacos discovery 调前面的，
+先起被调方。服务日志在 `/tmp/chatroom-<服务>.log`。
+
+前端另开一个仓库：
+
+```bash
+cd <chatroom-web 目录> && npm run dev
+```
+
+### 端口改了要同步的地方
+
+| 改什么 | 同步改哪 |
+|---|---|
+| MySQL 端口 | nacos 的 `application.properties`（`nacos.plugin.datasource.db.url.0`）+ `pkg/tools/dev-env.mk` 的 `DB_SOURCE` |
+| Redis 端口 | `pkg/tools/dev-env.mk` 的 `REDIS_ADDR` |
+| Nacos 端口 | `pkg/tools/dev-env.mk` 的 `NACOS_SERVERS` |
+
+`pkg/tools/dev-env.mk` 是五个服务 Makefile 共同 include 的环境变量来源
+（`COMMON_ENV`），改那里五个服务一起生效。
+
+注意 `DB_SOURCE` 里带了 root 密码 —— 那是本机的，**生产走 env 注入**，
+不写进 `configs/config.yaml`。
+
 ## 部署
 
 每个服务一个 Dockerfile，在 `app/<服务>/service/Dockerfile`。构建上下文是**仓库根目录** ——

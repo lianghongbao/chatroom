@@ -14,13 +14,11 @@
 
 ## 快速开始
 
-整个流程分为三步：启动依赖底座、启动服务、验证服务可用性。
-
-**1. 启动底座**（MySQL 3306 + Redis 6379 + Nacos 8848 + Jaeger）：
+**1. 启动依赖**（MySQL + Redis + Nacos）：
 
 ```bash
-docker compose -f app/user/service/deploy/docker-compose.yaml up -d
-docker compose -f app/user/service/deploy/docker-compose.yaml down   # 停止
+docker compose -f deploy/docker-compose.yml up -d
+docker compose -f deploy/docker-compose.yml down   # 停止
 ```
 
 **2. 启动服务**。整仓为**单个** Go module，但每个服务需在**各自的目录**中启动：
@@ -267,7 +265,7 @@ chatroom/
 │   ├── architecture.md   # 分层与依赖方向的完整解释
 │   ├── cross-service.md  # 跨服务契约与降级
 │   ├── codegen.md        # 生成脚本与 protobuf 注册表
-│   ├── ops.md            # 部署与运维
+│   ├── ops.md            # 配置、健康检查、可观测性、本地环境、部署
 │   ├── schema.md         # 表结构
 │   └── ws-gateway.md     # 网关协议
 ├── deploy/             # 部署产物（CI 使用）
@@ -759,5 +757,5 @@ make test
 | [docs/ws-gateway.md](docs/ws-gateway.md) | WebSocket 网关协议帧全表、消息流转、多实例、准入限制 |
 | [docs/schema.md](docs/schema.md) | 表结构变更、ent auto-migrate、并发 DDL、单聊唯一性 |
 | [docs/codegen.md](docs/codegen.md) | 代码生成约定、protoc proto_path、kratos CLI |
-| [docs/ops.md](docs/ops.md) | 配置加载顺序、健康检查、可观测性、连接池、部署 |
+| [docs/ops.md](docs/ops.md) | 配置加载顺序、健康检查、可观测性、连接池、本地环境、部署 |
 | [deploy/README.md](deploy/README.md) | 生产部署手册（compose / K8s / CI） |
