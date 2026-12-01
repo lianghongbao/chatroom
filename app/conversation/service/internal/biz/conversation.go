@@ -16,22 +16,25 @@ import (
 
 // Conversation 会话 DO。
 type Conversation struct {
-	ID          uint64
-	Type        ConversationType
-	Name        string
-	// Avatar 群头像地址。单聊为空串。
-	//
-	// 存的是公开访问地址（CDN 域名 + object key），不是 OSS 私有地址。
-	Avatar       string
-	OwnerID      string
-	MemberIDs    []string // 成员 uid 列表，升序。单聊固定 2 人，群聊 >= 2 人
-	MemberCount  uint32   // 成员数
+	ID         uint64
+	Type       ConversationType
+	Name       string
+	// Avatar 群头像地址。单聊为空串。存的是公开访问地址（CDN 域名 + object key），不是 OSS 私有地址。
+	Avatar string
+	// OwnerID 群主 uid。单聊为空串。
+	OwnerID string
+	// MemberIDs 成员 uid 列表，升序。单聊固定 2 人，群聊 >= 2 人。
+	MemberIDs []string
+	// MemberCount 成员数。
+	MemberCount uint32
 	// MemberNicknames / MemberAvatars 成员资料，与 MemberIDs 等长且下标对齐。
 	// 某个成员资料没拉到时该位置为空字符串占位。
 	MemberNicknames []string
 	MemberAvatars   []string
-	LastMessage     string    // 最后一条消息摘要
-	LastMessageAt   time.Time // 最后一条消息时间
+	// LastMessage 最后一条消息摘要。
+	LastMessage string
+	// LastMessageAt 最后一条消息时间。
+	LastMessageAt   time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }
@@ -49,11 +52,16 @@ func (t ConversationType) IsGroup() bool { return t == ConversationTypeGroup }
 
 // 常量：会话规模与名字限制。
 const (
-	MaxGroupMembers        = 500 // 群聊成员数上限
-	MaxConversationNameLen = 128 // 群名最大长度，与 ent schema 的 MaxLen 对齐
-	maxListLimit           = 200 // 会话列表单页上限
-	defaultListLimit       = 50  // 会话列表默认单页大小
-	maxUserConversations   = 100 // 列某用户参与的所有会话时的上限
+	// MaxGroupMembers 群聊成员数上限。
+	MaxGroupMembers = 500
+	// MaxConversationNameLen 群名最大长度，与 ent schema 的 MaxLen 对齐。
+	MaxConversationNameLen = 128
+	// maxListLimit 会话列表单页上限。
+	maxListLimit = 200
+	// defaultListLimit 会话列表默认单页大小。
+	defaultListLimit = 50
+	// maxUserConversations 列某用户参与的所有会话时的上限。
+	maxUserConversations = 100
 )
 
 var (
@@ -73,7 +81,8 @@ var (
 // ConversationCursor 会话列表的游标。
 // wire 上的游标只带会话 ID，repo 层拿到 ID 后反查那一行的 updated_at。
 type ConversationCursor struct {
-	ID uint64 // 上一页最后一条的会话 ID。0 表示首页
+	// ID 上一页最后一条的会话 ID。0 表示首页。
+	ID uint64
 }
 
 // IsZero 是否首页游标。
@@ -95,8 +104,7 @@ type ConversationRepo interface {
 	AddMembers(ctx context.Context, conversationID uint64, userIDs []string) (added int, total int, err error)
 	// RemoveMember 踢人，返回踢完后的成员总数。找不到成员返 ErrConversationNotFound。
 	RemoveMember(ctx context.Context, conversationID uint64, userID string) (total int, err error)
-	// UpdateGroupInfo 改群名 / 群头像。空串表示对应字段不改。
-	// 找不到会话返 ErrConversationNotFound。
+	// UpdateGroupInfo 改群名 / 群头像。空串表示对应字段不改。找不到会话返 ErrConversationNotFound。
 	UpdateGroupInfo(ctx context.Context, id uint64, name, avatar string) (*Conversation, error)
 	// TransferOwner 转让群主。新群主不在会里返 ErrConversationNotFound。
 	TransferOwner(ctx context.Context, conversationID uint64, newOwnerID string) (*Conversation, error)
@@ -131,9 +139,7 @@ type UserExistenceChecker interface {
 }
 
 // UserProfile 成员的公开资料快照。
-//
-// Username / CreatedAt 只在「查单个成员资料」时用到 —— 成员列表只显示昵称头像，
-// 那两个字段是多余的，缺了也不影响。
+// Username / CreatedAt 只在「查单个成员资料」时用到 —— 成员列表只显示昵称头像。
 type UserProfile struct {
 	UserID    string
 	Username  string
@@ -170,7 +176,7 @@ type ConversationUsecase struct {
 // existence 为 nil 时跳过校验
 // publisher 为 nil 时不发成员变更通知
 // storage 对象存储能力，为零值时关闭群头像上传
-// logger 为 nil 时用 slog.Default。
+// logger 为 nil 时用 slog.Default
 func NewConversationUsecase(repo ConversationRepo, profiles ConversationProfileFetcher, existence UserExistenceChecker, publisher MemberInvalidationPublisher, storage StorageOptions, logger *slog.Logger) *ConversationUsecase {
 	if logger == nil {
 		logger = slog.Default()
@@ -187,7 +193,7 @@ func NewConversationUsecase(repo ConversationRepo, profiles ConversationProfileF
 	}
 }
 
-// notifyMemberChange 通知网关「这个会话的成员变了」。conversationID 是会话 ID；失败只记日志。
+// notifyMemberChange 通知网关「这个会话的成员变了」。conversationID 是会话 ID；失败只记日志，不影响成员变更本身的结果。
 func (uc *ConversationUsecase) notifyMemberChange(ctx context.Context, conversationID uint64) {
 	if uc.publisher == nil {
 		return
@@ -198,10 +204,12 @@ func (uc *ConversationUsecase) notifyMemberChange(ctx context.Context, conversat
 }
 
 // CreateConversation 创建会话。单聊幂等，重复调用返回同一个会话（reused=true）；群聊总是新建。
+// ctx 上下文
 // callerID 调用方 uid
-// memberIDs 成员 uid 列表
+// memberIDs 成员 uid 列表（不含调用者，服务端会并入调用方自己）
 // typ 会话类型，为 UNSPECIFIED 时按成员数推断（2 人=单聊，>2 人=群聊）
-// name 群名
+// name 群名，单聊忽略；群聊超长返 INVALID_ARGUMENT
+// 返回 (会话, 是否复用已有单聊, 错误)。
 func (uc *ConversationUsecase) CreateConversation(ctx context.Context, callerID string, memberIDs []string, typ ConversationType, name string) (*Conversation, bool, error) {
 	if uc.repo == nil {
 		return nil, false, ErrConversationInvalidArgument
@@ -229,8 +237,8 @@ func (uc *ConversationUsecase) CreateConversation(ctx context.Context, callerID 
 	if len(members) < 2 {
 		return nil, false, ErrConversationInvalidArgument
 	}
-	// 单聊必须恰好两个人。多人单聊会让「两个成员之间的一条会话」这个语义
-	// 失效 —— 消息列表、未读数都按会话粒度算，第三个人收不到也读不到。
+	// 单聊必须恰好两个人。多人单聊会让「两个成员之间的一条会话」这个语义失效 ——
+	// 消息列表、未读数都按会话粒度算，第三个人收不到也读不到。
 	if typ == ConversationTypeSingle && len(members) != 2 {
 		return nil, false, ErrConversationInvalidArgument
 	}
@@ -297,10 +305,11 @@ func (uc *ConversationUsecase) CreateConversation(ctx context.Context, callerID 
 }
 
 // ListConversations 列出调用方参与的所有会话，按最后活动时间倒序。
+// ctx 上下文
 // callerID 调用方 uid
 // cursor 上一页游标（0 表示首页）
-// limit 单页条数（<= 0 走默认 50）
-// 返回会话列表与下一页游标，末页游标为 0
+// limit 单页条数（<= 0 走默认 50，上限 200）
+// 返回 (会话列表, 下一页游标, 错误)。末页游标为 0。
 func (uc *ConversationUsecase) ListConversations(ctx context.Context, callerID string, cursor uint64, limit int) ([]*Conversation, uint64, error) {
 	if uc.repo == nil {
 		return nil, 0, ErrConversationInvalidArgument
@@ -315,8 +324,7 @@ func (uc *ConversationUsecase) ListConversations(ctx context.Context, callerID s
 		limit = maxListLimit
 	}
 
-	// 多取一条来判断「是否还有下一页」—— 只取 limit 条时，末页拿满 limit
-	// 无法区分「还有更多」和「刚好取完」。
+	// 多取一条来判断「是否还有下一页」—— 只取 limit 条时，末页拿满 limit 无法区分「还有更多」和「刚好取完」。
 	items, err := uc.repo.ListByUserID(ctx, callerID, decodeCursor(cursor), limit+1)
 	if err != nil {
 		return nil, 0, err
@@ -342,7 +350,7 @@ func encodeCursor(c *Conversation) uint64 {
 }
 
 // decodeCursor 把 wire 上的 uint64 游标转成 repo 层用的游标，0 视为首页。
-// v 是 wire 游标。
+// v wire 游标
 func decodeCursor(v uint64) ConversationCursor {
 	if v == 0 {
 		return ConversationCursor{}
@@ -351,8 +359,10 @@ func decodeCursor(v uint64) ConversationCursor {
 }
 
 // GetConversation 会话详情。仅会话成员可见，非成员折叠成 NOT_FOUND。
+// ctx 上下文
 // callerID 调用方 uid
 // conversationID 会话 ID
+// 返回 (会话, 错误)。
 func (uc *ConversationUsecase) GetConversation(ctx context.Context, callerID string, conversationID uint64) (*Conversation, error) {
 	if uc.repo == nil {
 		return nil, ErrConversationInvalidArgument
@@ -379,10 +389,11 @@ func (uc *ConversationUsecase) GetConversation(ctx context.Context, callerID str
 }
 
 // AddMembers 往群聊加成员。仅群主可调用。
+// ctx 上下文
 // callerID 调用方 uid
 // conversationID 会话 ID
 // memberIDs 要加的用户 uid
-// 返回 (加完后的成员总数, 本次新增数)
+// 返回 (加完后的成员总数, 本次新增数, 错误)。
 func (uc *ConversationUsecase) AddMembers(ctx context.Context, callerID string, conversationID uint64, memberIDs []string) (uint32, uint32, error) {
 	if uc.repo == nil {
 		return 0, 0, ErrConversationInvalidArgument
@@ -461,10 +472,11 @@ func (uc *ConversationUsecase) AddMembers(ctx context.Context, callerID string, 
 }
 
 // RemoveMember 踢人。仅群主可调用，且不能踢自己。
+// ctx 上下文
 // callerID 调用方 uid
 // conversationID 会话 ID
 // memberID 被踢的用户 uid
-// 返回踢完后的成员总数
+// 返回 (踢完后的成员总数, 错误)。
 func (uc *ConversationUsecase) RemoveMember(ctx context.Context, callerID string, conversationID uint64, memberID string) (uint32, error) {
 	if uc.repo == nil {
 		return 0, ErrConversationInvalidArgument
@@ -487,7 +499,7 @@ func (uc *ConversationUsecase) RemoveMember(ctx context.Context, callerID string
 		// 群主想退群走 LeaveConversation，别用踢人绕。
 		return 0, ErrConversationInvalidArgument
 	}
-	// 踢完会话不能空。当前只有 1 个成员（就是群主自己）时踢不动
+	// 踢完会话不能空。当前只有 1 个成员（就是群主自己）时踢不动。
 	if conv.MemberCount <= 1 {
 		return 0, ErrConversationEmpty
 	}
@@ -505,8 +517,10 @@ func (uc *ConversationUsecase) RemoveMember(ctx context.Context, callerID string
 }
 
 // LeaveConversation 主动退群。单聊不支持退群，群主需先转让群主或解散群聊。
+// ctx 上下文
 // callerID 调用方 uid
 // conversationID 会话 ID
+// 返回 (错误)。
 func (uc *ConversationUsecase) LeaveConversation(ctx context.Context, callerID string, conversationID uint64) error {
 	if uc.repo == nil {
 		return ErrConversationInvalidArgument
@@ -542,9 +556,11 @@ func (uc *ConversationUsecase) LeaveConversation(ctx context.Context, callerID s
 }
 
 // TransferOwner 转让群主。仅当前群主可调用，新群主必须是群成员。
+// ctx 上下文
 // callerID 调用方 uid
 // conversationID 会话 ID
 // newOwnerID 新群主的 uid
+// 返回 (会话, 错误)。
 func (uc *ConversationUsecase) TransferOwner(ctx context.Context, callerID string, conversationID uint64, newOwnerID string) (*Conversation, error) {
 	if uc.repo == nil {
 		return nil, ErrConversationInvalidArgument
@@ -581,8 +597,10 @@ func (uc *ConversationUsecase) TransferOwner(ctx context.Context, callerID strin
 }
 
 // DissolveConversation 解散群聊。仅群主可调用，单聊不支持；解散后会话连同全部成员记录一起删除。
+// ctx 上下文
 // callerID 调用方 uid
 // conversationID 会话 ID
+// 返回 (错误)。
 func (uc *ConversationUsecase) DissolveConversation(ctx context.Context, callerID string, conversationID uint64) error {
 	if uc.repo == nil {
 		return ErrConversationInvalidArgument
@@ -611,8 +629,10 @@ func (uc *ConversationUsecase) DissolveConversation(ctx context.Context, callerI
 }
 
 // ListMembers 列出会话成员。仅会话成员可见，非成员返 ErrConversationNotFound。
+// ctx 上下文
 // callerID 调用方 uid
 // conversationID 会话 ID
+// 返回 (会话, 错误)。会话上带成员列表与成员资料。
 func (uc *ConversationUsecase) ListMembers(ctx context.Context, callerID string, conversationID uint64) (*Conversation, error) {
 	if uc.repo == nil {
 		return nil, ErrConversationInvalidArgument
@@ -630,7 +650,6 @@ func (uc *ConversationUsecase) ListMembers(ctx context.Context, callerID string,
 		return nil, err
 	}
 	// 非成员看不到会话 —— 折叠成 NOT_FOUND，不泄露「会话存在但你不是成员」。
-	// 和 GetConversation 保持一致。
 	if !isMember {
 		return nil, ErrConversationNotFound
 	}
@@ -645,6 +664,7 @@ func (uc *ConversationUsecase) ListMembers(ctx context.Context, callerID string,
 // callerID 调用方 uid
 // conversationID 会话 ID
 // userID 要查的成员 uid
+// 返回 (资料, 错误)。
 //
 // 调用方必须是会话成员，否则返 ErrConversationNotFound（不泄露会话是否存在）。
 // 被查的人也必须是成员 —— 传一个会话外的 uid 要跟「查不到」一个待遇，
@@ -702,12 +722,12 @@ func (uc *ConversationUsecase) GetMemberProfile(ctx context.Context, callerID st
 }
 
 // UpdateConversation 改群名 / 群头像。仅群主可调用，单聊不支持。
+// ctx 上下文
 // callerID 调用方 uid
 // conversationID 会话 ID
 // name 新群名。留空表示不改群名。
 // avatar 新群头像地址。留空表示不改头像。
-//
-// 两个都留空 = 无操作，返 INVALID_ARGUMENT。
+// 返回 (会话, 错误)。两个都留空 = 无操作，返 INVALID_ARGUMENT。
 func (uc *ConversationUsecase) UpdateConversation(ctx context.Context, callerID string, conversationID uint64, name, avatar string) (*Conversation, error) {
 	if uc.repo == nil {
 		return nil, ErrConversationInvalidArgument
@@ -762,8 +782,10 @@ func (uc *ConversationUsecase) UpdateConversation(ctx context.Context, callerID 
 }
 
 // CheckMembership 查某 uid 是不是会话成员。会话不存在和「不是成员」都返 false。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 待查的用户 uid
+// 返回 (是否成员, 错误)。
 func (uc *ConversationUsecase) CheckMembership(ctx context.Context, conversationID uint64, userID string) (bool, error) {
 	if uc.repo == nil {
 		return false, ErrConversationInvalidArgument
@@ -775,8 +797,10 @@ func (uc *ConversationUsecase) CheckMembership(ctx context.Context, conversation
 }
 
 // UpdateUnread 增减某成员的会话级未读数，返回更新后的值。delta 为正表示新增未读，为负表示扣减，不会减到 0 以下。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 成员 uid
+// 返回 (更新后的未读数, 错误)。
 func (uc *ConversationUsecase) UpdateUnread(ctx context.Context, conversationID uint64, userID string, delta int32) (uint32, error) {
 	if uc.repo == nil {
 		return 0, ErrConversationInvalidArgument
@@ -788,9 +812,11 @@ func (uc *ConversationUsecase) UpdateUnread(ctx context.Context, conversationID 
 }
 
 // UpdateUnreadBatch 批量增减多个成员的会话级未读数，返回成功更新的成员数。
+// ctx 上下文
 // conversationID 会话 ID
 // userIDs 成员 uid 列表
 // delta 增减量；不是成员的 uid 直接跳过
+// 返回 (成功更新的成员数, 错误)。
 func (uc *ConversationUsecase) UpdateUnreadBatch(ctx context.Context, conversationID uint64, userIDs []string, delta int32) (uint32, error) {
 	if uc.repo == nil {
 		return 0, ErrConversationInvalidArgument
@@ -802,8 +828,10 @@ func (uc *ConversationUsecase) UpdateUnreadBatch(ctx context.Context, conversati
 }
 
 // GetUnread 查某成员的会话级未读数。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 成员 uid
+// 返回 (未读数, 错误)。成员不存在返 ErrConversationNotFound。
 func (uc *ConversationUsecase) GetUnread(ctx context.Context, conversationID uint64, userID string) (uint32, error) {
 	if uc.repo == nil {
 		return 0, ErrConversationInvalidArgument
@@ -815,8 +843,10 @@ func (uc *ConversationUsecase) GetUnread(ctx context.Context, conversationID uin
 }
 
 // ClearUnread 把某成员的会话级未读数清零。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 成员 uid
+// 返回 (清零后的值, 错误)。成员不存在返 ErrConversationNotFound。
 func (uc *ConversationUsecase) ClearUnread(ctx context.Context, conversationID uint64, userID string) (uint32, error) {
 	if uc.repo == nil {
 		return 0, ErrConversationInvalidArgument
@@ -828,7 +858,9 @@ func (uc *ConversationUsecase) ClearUnread(ctx context.Context, conversationID u
 }
 
 // ListUnread 查某 uid 在所有会话的未读数（key = conversation_id），只返回未读数 > 0 的会话。
-// userID 是用户 uid。
+// ctx 上下文
+// userID 用户 uid
+// 返回 (会话 ID → 未读数, 错误)。
 func (uc *ConversationUsecase) ListUnread(ctx context.Context, userID string) (map[uint64]uint32, error) {
 	if uc.repo == nil {
 		return nil, ErrConversationInvalidArgument
@@ -840,7 +872,9 @@ func (uc *ConversationUsecase) ListUnread(ctx context.Context, userID string) (m
 }
 
 // ListConversationMembers 列出会话的全部成员（服务间内部接口）。
-// conversationID 是会话 ID。
+// ctx 上下文
+// conversationID 会话 ID
+// 返回 (成员 uid 列表, 错误)。
 func (uc *ConversationUsecase) ListConversationMembers(ctx context.Context, conversationID uint64) ([]string, error) {
 	if uc.repo == nil {
 		return nil, ErrConversationInvalidArgument
@@ -856,7 +890,9 @@ func (uc *ConversationUsecase) ListConversationMembers(ctx context.Context, conv
 }
 
 // ListUserConversations 列某个用户参与的所有会话 id（服务间内部接口）。
-// 一次最多列 maxUserConversations 个会话。userID 是用户 uid。
+// ctx 上下文
+// userID 用户 uid
+// 返回 (会话 ID 列表, 错误)。一次最多列 maxUserConversations 个会话。
 func (uc *ConversationUsecase) ListUserConversations(ctx context.Context, userID string) ([]uint64, error) {
 	if uc.repo == nil {
 		return nil, ErrConversationInvalidArgument
@@ -875,7 +911,9 @@ func (uc *ConversationUsecase) ListUserConversations(ctx context.Context, userID
 	return ids, nil
 }
 
-// fillProfiles 批量拉成员资料填进 conv，整批 err 降级，单条缺省静默。convs 是待补全资料的会话列表。
+// fillProfiles 批量拉成员资料填进 conv，整批 err 降级，单条缺省静默。
+// ctx 上下文
+// convs 待补全资料的会话列表。
 func (uc *ConversationUsecase) fillProfiles(ctx context.Context, convs []*Conversation) {
 	if uc.profiles == nil || len(convs) == 0 {
 		return
@@ -935,7 +973,8 @@ func (uc *ConversationUsecase) fillProfiles(ctx context.Context, convs []*Conver
 	}
 }
 
-// fillEmptyProfiles 把每个会话的昵称/头像数组填成与 MemberIDs 等长的空串。convs 是待处理的会话列表。
+// fillEmptyProfiles 把每个会话的昵称/头像数组填成与 MemberIDs 等长的空串。
+// convs 待处理的会话列表。
 func fillEmptyProfiles(convs []*Conversation) {
 	for _, c := range convs {
 		if c == nil || len(c.MemberIDs) == 0 {
@@ -949,6 +988,7 @@ func fillEmptyProfiles(convs []*Conversation) {
 // normalizeMembers 把调用方并入成员列表，去重并升序。
 // callerID 调用方 uid
 // memberIDs 请求里的成员 uid 列表
+// 返回 (去重升序后的成员 uid 列表, 错误)。
 func normalizeMembers(callerID string, memberIDs []string) ([]string, error) {
 	seen := make(map[string]struct{}, len(memberIDs)+1)
 	out := make([]string, 0, len(memberIDs)+1)

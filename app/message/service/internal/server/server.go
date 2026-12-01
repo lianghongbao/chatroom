@@ -22,7 +22,9 @@ func InternalOps() []string {
 // authMiddlewares 返回鉴权相关的两个中间件：用户 JWT 与内部凭证。
 // ac 鉴权配置
 // store 查 access token 黑名单
-// 白名单（免 JWT）由官方 selector 的 Match 圈定，这里取反。
+//
+// 白名单（免 JWT）由官方 selector 的 Match 圈定，这里取反 ——
+// selector 的语义是「匹配上才执行」，与白名单相反。
 func authMiddlewares(ac *conf.Auth, store middleware.TokenChecker) []kmiddleware.Middleware {
 	issuer := ac.GetTokenIssuer()
 	whitelist := append([]string(nil), ac.GetSkipOperations()...)

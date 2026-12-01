@@ -45,6 +45,7 @@ func toBizMessage(po *ent.Message) *biz.Message {
 }
 
 // Create 落库一条消息。m 是待存的领域对象，返回带 id 与 created_at 的消息。
+// ctx 上下文
 func (r *messageRepo) Create(ctx context.Context, m *biz.Message) (*biz.Message, error) {
 	po, err := r.data.db.Message.Create().
 		SetConversationID(m.ConversationID).
@@ -59,6 +60,7 @@ func (r *messageRepo) Create(ctx context.Context, m *biz.Message) (*biz.Message,
 }
 
 // ListByConversation 拉历史消息，按 id 倒序（新的在前）。返回 (消息列表, 下一页游标)，没有更多时游标为 0。
+// ctx 上下文
 // conversationID 会话 ID
 // cursor 语义是「比这个 id 更旧的」，0 从最新一条开始
 // limit 单页条数
@@ -67,7 +69,6 @@ func (r *messageRepo) ListByConversation(ctx context.Context, conversationID uin
 		Where(message.ConversationIDEQ(conversationID)).
 		Order(ent.Desc(message.FieldID)).
 		Limit(limit)
-	// cursor=0 表示从最新一条开始；非 0 时只取比它更旧的。
 	if cursor > 0 {
 		q = q.Where(message.IDLT(cursor))
 	}
@@ -88,6 +89,7 @@ func (r *messageRepo) ListByConversation(ctx context.Context, conversationID uin
 }
 
 // ListSince 拉「id 严格大于 sinceID」的消息，按 id 正序（旧的在前）。返回 (消息列表, 最后一条消息的 id, 还有更多吗)。
+// ctx 上下文
 // conversationID 会话 ID
 // sinceID 0 表示从头拉
 // limit 单页条数
@@ -119,6 +121,7 @@ func (r *messageRepo) ListSince(ctx context.Context, conversationID, sinceID uin
 }
 
 // GetByID 按 id 查一条消息。找不到返 (nil, nil) —— 不是错误。
+// ctx 上下文
 // messageID 消息 id
 func (r *messageRepo) GetByID(ctx context.Context, messageID uint64) (*biz.Message, error) {
 	po, err := r.data.db.Message.Get(ctx, messageID)
@@ -132,14 +135,14 @@ func (r *messageRepo) GetByID(ctx context.Context, messageID uint64) (*biz.Messa
 }
 
 // Revoke 撤回一条消息：清空 content，状态改 REVOKED，写撤回时间。
+// ctx 上下文
 // messageID 消息 id
 // at 撤回时间
 //
-// 条件更新：WHERE id = ? AND status != REVOKED。
+// 条件更新：WHERE id = ? AND status != REVOKED —— 防并发，两个撤回请求
+// 同时进来只有一个能改到行，另一个 affected=0。此时查一次现状返回。
 //
-// 用条件而不是无条件 UPDATE，是为了防并发 —— 两个撤回请求同时进来，
-// 只有一个能真正改到行（另一个 affected=0）。affected=0 意味着
-// 「已经被撤回了」，此时查一次现状返回。
+// 注意 affected 只统计「值变了的」行。
 func (r *messageRepo) Revoke(ctx context.Context, messageID uint64, at time.Time) (*biz.Message, error) {
 	affected, err := r.data.db.Message.Update().
 		Where(message.IDEQ(messageID), message.StatusNEQ(uint8(biz.MessageStatusRevoked))).
@@ -169,12 +172,13 @@ func (r *messageRepo) Revoke(ctx context.Context, messageID uint64, at time.Time
 }
 
 // Edit 改一条消息的内容：写新 content，状态改 EDITED，写编辑时间。
+// ctx 上下文
 // messageID 消息 id
 // content 新内容
 // at 编辑时间
 //
-// 条件更新：WHERE id = ? AND status != REVOKED。
-// 撤回过的消息不能编辑 —— 跟 Revoke 一样用条件 UPDATE 防并发。
+// 条件更新：WHERE id = ? AND status != REVOKED —— 撤回过的消息不能编辑，
+// 跟 Revoke 一样用条件 UPDATE 防并发。
 func (r *messageRepo) Edit(ctx context.Context, messageID uint64, content string, at time.Time) (*biz.Message, error) {
 	affected, err := r.data.db.Message.Update().
 		Where(message.IDEQ(messageID), message.StatusNEQ(uint8(biz.MessageStatusRevoked))).
@@ -203,7 +207,8 @@ func (r *messageRepo) Edit(ctx context.Context, messageID uint64, content string
 }
 
 // MessagePublisher biz.MessagePublisher 的 Redis Pub/Sub 实现。
-// 每个会话一个频道，网关按会话订阅。Pub/Sub 不持久化，订阅方掉线期间的消息会丢。
+// 每个会话一个频道，网关按会话订阅。Pub/Sub 不持久化，订阅方掉线期间的消息会丢；
+// Pub/Sub 不按 DB 号隔离 —— 频道名是唯一的隔离手段。
 type MessagePublisher struct {
 	rdb redis.Cmdable
 }

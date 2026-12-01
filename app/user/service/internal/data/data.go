@@ -35,8 +35,7 @@ type Data struct {
 	rdb   *redis.Client
 }
 
-// NewData 打开 db / redis 客户端。c 是配置段；
-// Redis 缺配置时 rdb 为 nil，下游降级。
+// NewData 打开 db / redis 客户端。c 配置段；Redis 缺配置时 rdb 为 nil，下游降级。
 func NewData(c *conf.Data) (*Data, func(), error) {
 	dc := c.GetDatabase()
 	if dc == nil {
@@ -48,8 +47,7 @@ func NewData(c *conf.Data) (*Data, func(), error) {
 		return nil, nil, err
 	}
 	// 连接池参数 —— database/sql 的默认值在生产上不安全：
-	// MaxOpenConns 默认无限，ConnMaxLifetime 默认「永不复用」，
-	// 后者在 MySQL 代理重启后表现为零星 500。
+	// MaxOpenConns 默认无限，ConnMaxLifetime 默认「永不复用」，后者在 MySQL 代理重启后表现为零星 500。
 	dbpool.Apply(sqlDB, dbpool.Options{
 		MaxOpenConns:    int(dc.GetMaxOpenConns()),
 		MaxIdleConns:    int(dc.GetMaxIdleConns()),
@@ -60,8 +58,7 @@ func NewData(c *conf.Data) (*Data, func(), error) {
 	if dc.GetDebug() {
 		db = db.Debug()
 	}
-	// 表结构对齐：ent 比对现状，只发必要的 ALTER TABLE，把库对齐到本服务
-	// ent schema 定义的形状。增量而非重建。
+	// 表结构对齐：ent 比对现状，只发必要的 ALTER TABLE，把库对齐到本服务 ent schema 定义的形状。增量而非重建。
 	if dc.GetAutoMigrate() {
 		// WithForeignKeys(false) —— 不建外键约束。引用完整性靠应用层保证。
 		if err := db.Schema.Create(context.Background(), schema.WithForeignKeys(false)); err != nil {
@@ -110,7 +107,7 @@ func (d *Data) Redis() redis.Cmdable {
 }
 
 // durationOf 把 proto duration 转成 time.Duration。
-// d 为 nil 时返 0，表示「不设超时」。
+// d proto duration，为 nil 时返 0，表示「不设超时」
 func durationOf(d *durationpb.Duration) time.Duration {
 	if d == nil {
 		return 0

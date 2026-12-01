@@ -19,6 +19,7 @@ type Client struct {
 
 // NewClient 构造 Client。
 // cfg OSS 配置
+// 返回 (客户端, 错误)。
 //
 // 配置不完整时返 ErrConfigIncomplete —— 缺 bucket / region / role_arn / AK / SK
 // 的话签发出来的凭证一定不能用，不如早失败。
@@ -45,6 +46,7 @@ func (c *Client) URL(fileKey string) string {
 }
 
 // URLs 批量拼公开访问地址，顺序与入参一致。
+// keys 对象键列表
 func (c *Client) URLs(keys []string) []string {
 	out := make([]string, len(keys))
 	for i, k := range keys {
@@ -57,7 +59,7 @@ func (c *Client) URLs(keys []string) []string {
 type STSCredential struct {
 	// AccessKeyId 临时 AK。
 	AccessKeyId string
-	// AccessKeySecret 临时 SK。**不能直接转发给客户端**。
+	// AccessKeySecret 临时 SK。不能直接转发给客户端。
 	AccessKeySecret string
 	// SecurityToken 临时 token。
 	SecurityToken string
@@ -67,6 +69,7 @@ type STSCredential struct {
 
 // FetchSTSCredential 取 STS 临时凭证，命中缓存直接返回。
 // ctx 上下文
+// 返回 (临时凭证, 错误)。
 func (c *Client) FetchSTSCredential(ctx context.Context) (*STSCredential, error) {
 	return c.fetchSTSCredential(ctx)
 }
@@ -106,8 +109,7 @@ func NormalizeExt(ext string) string {
 
 // MIMEByExt 按后缀查 MIME 类型。
 // ext 文件后缀，不带点
-//
-// 查不到时返空串 —— 调用方自己决定放不放行。
+// 返回 MIME 类型；查不到时返空串 —— 调用方自己决定放不放行。
 func MIMEByExt(ext string) string {
 	switch NormalizeExt(ext) {
 	case "jpg", "jpeg":
@@ -138,9 +140,9 @@ func MIMEByExt(ext string) string {
 // ValidateExt 校验后缀是否在白名单内。
 // ext 待校验后缀
 // allowedExts 允许的后缀白名单
+// 返回错误；后缀不在白名单内时返 ErrInvalidExt。
 //
-// 白名单为空时一律拒绝 —— 不做「空 = 放行」，
-// 免得调用方漏传就把任意后缀放过去了。
+// 白名单为空时一律拒绝 —— 不做「空 = 放行」，免得调用方漏传就把任意后缀放过去了。
 func ValidateExt(ext string, allowedExts []string) error {
 	if len(allowedExts) == 0 {
 		return ErrInvalidExt

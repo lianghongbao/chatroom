@@ -12,9 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// registerLimiter 注册限频器 —— Redis + Lua 令牌桶。
-//
-// 维度：**只按 IP**。
+// registerLimiter 注册限频器 —— Redis + Lua 令牌桶。维度：只按 IP。
 //
 // 两个桶：注册桶和用户名校验桶。分开的原因见 biz.RegisterLimiter 的说明 ——
 // 注册页会连发好几次校验，共用一个桶的话用户还没提交注册就被限流了。
@@ -36,13 +34,10 @@ const defaultRegisterRate = 5.0 / 60.0
 const defaultRegisterTTL = 5 * time.Minute
 
 // defaultCheckCapacity 用户名校验桶的默认容量。
-//
-// 比注册桶大：一次注册流程可能连发十几次校验（每个停顿 + 每次失焦），
-// 容量太小会误伤正常用户。
+// 比注册桶大：一次注册流程可能连发十几次校验（每个停顿 + 每次失焦），容量太小会误伤正常用户。
 const defaultCheckCapacity = 60
 
 // defaultCheckRate 用户名校验桶的默认速率（每秒补几个令牌）。
-//
 // 比注册桶宽松 —— 校验是交互式的，用户停顿时就该有结果。
 const defaultCheckRate = 2.0
 
@@ -50,9 +45,9 @@ const defaultCheckRate = 2.0
 const defaultCheckTTL = 5 * time.Minute
 
 // NewRegisterLimiter 构造注册限频器。
-//
 // d 存储客户端
 // limits 限流配置段
+//
 // Redis / limits 任一缺失返 nil，biz 层关掉限频。
 func NewRegisterLimiter(d *Data, limits *conf.RateLimits) biz.RegisterLimiter {
 	if d == nil || d.Redis() == nil {
@@ -105,8 +100,7 @@ func NewRegisterLimiter(d *Data, limits *conf.RateLimits) biz.RegisterLimiter {
 }
 
 // Allow 检查这个 IP 还能不能注册；超配额返 ErrUserRateLimited。
-//
-// clientIP 调用方 IP；Redis 错降级放行
+// clientIP 调用方 IP；Redis 错降级放行。
 func (l *registerLimiter) Allow(ctx context.Context, clientIP string) error {
 	if l == nil || l.rdb == nil {
 		return nil
@@ -120,10 +114,10 @@ func (l *registerLimiter) Allow(ctx context.Context, clientIP string) error {
 
 // AllowCheck 检查这个 IP 还能不能查用户名占用；超配额返 ErrUserRateLimited。
 //
-// 用**独立**的桶（scope "check_username"），不跟注册桶混用 ——
+// 用独立的桶（scope "check_username"），不跟注册桶混用 ——
 // 注册页的防抖校验会连发好几次，混用会把自己的注册名额耗光。
 //
-// clientIP 调用方 IP；Redis 错降级放行
+// clientIP 调用方 IP；Redis 错降级放行。
 func (l *registerLimiter) AllowCheck(ctx context.Context, clientIP string) error {
 	if l == nil || l.rdb == nil {
 		return nil

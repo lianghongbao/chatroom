@@ -25,7 +25,9 @@ func NewOnlineReporter(rdb redis.Cmdable, instanceID string, ttl time.Duration) 
 	return &OnlineReporter{rdb: rdb, instanceID: instanceID, ttl: ttl}
 }
 
-// MarkOnline 标记用户在线，userID 是用户 ID。写失败只当没写上，不报错。
+// MarkOnline 标记用户在线。
+// userID 用户 ID
+// 写失败只当没写上，不报错。
 func (r *OnlineReporter) MarkOnline(ctx context.Context, userID string) {
 	if r == nil || r.rdb == nil {
 		return
@@ -37,7 +39,8 @@ func (r *OnlineReporter) MarkOnline(ctx context.Context, userID string) {
 	}
 }
 
-// MarkOffline 标记用户离线，userID 是用户 ID。
+// MarkOffline 标记用户离线。
+// userID 用户 ID
 func (r *OnlineReporter) MarkOffline(ctx context.Context, userID string) {
 	if r == nil || r.rdb == nil {
 		return
@@ -56,7 +59,9 @@ return 0
 	}
 }
 
-// IsOnline 查用户是否在线，userID 是用户 ID。查不到按离线算。
+// IsOnline 查用户是否在线。
+// userID 用户 ID
+// 查不到按离线算。
 func (r *OnlineReporter) IsOnline(ctx context.Context, userID string) bool {
 	if r == nil || r.rdb == nil {
 		return false
@@ -68,7 +73,8 @@ func (r *OnlineReporter) IsOnline(ctx context.Context, userID string) bool {
 	return n > 0
 }
 
-// onlineKey 在线状态的 Redis key。userID 是用户 ID。
+// onlineKey 在线状态的 Redis key。
+// userID 用户 ID
 func onlineKey(userID string) string {
 	return "online:" + userID
 }

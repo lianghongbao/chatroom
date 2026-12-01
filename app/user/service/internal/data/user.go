@@ -14,7 +14,7 @@ type userRepo struct {
 	data *Data
 }
 
-// NewUserRepo 构造 biz.UserRepo 的 ent 实现。data 是共享的存储客户端。
+// NewUserRepo 构造 biz.UserRepo 的 ent 实现。data 共享的存储客户端。
 func NewUserRepo(data *Data) biz.UserRepo {
 	return &userRepo{data: data}
 }
@@ -53,8 +53,7 @@ func derefString(s *string) string {
 
 // Save 新建用户并返回新用户 ID。
 // 撞 username 唯一索引时折叠为 ErrUserAlreadyExists，撞 phone 唯一索引时折叠为
-// ErrUserPhoneTaken —— 两者都是兜底 Register 并发竞态（两个请求同时通过了
-// 应用层的占用检查，靠唯一索引仲裁）。
+// ErrUserPhoneTaken —— 两者都是兜底 Register 并发竞态（两个请求同时通过了应用层的占用检查，靠唯一索引仲裁）。
 func (r *userRepo) Save(ctx context.Context, u *biz.User) (string, error) {
 	builder := r.data.db.User.Create().
 		SetUsername(u.Username).SetNickname(u.Nickname).
@@ -81,7 +80,7 @@ func (r *userRepo) Save(ctx context.Context, u *biz.User) (string, error) {
 }
 
 // isPhoneConstraint 判断唯一索引冲突是不是撞在 phone 上。
-// err 是 ent 返回的约束错误。
+// err ent 返回的约束错误。
 //
 // MySQL 的错误信息里带索引名（Duplicate entry '13800000000' for key 'user_phone'），
 // ent 不暴露结构化的错误码，只能从消息里认。
@@ -89,7 +88,7 @@ func isPhoneConstraint(err error) bool {
 	return strings.Contains(err.Error(), "phone")
 }
 
-// FindByID 按主键查用户。id 是用户 ID；找不到返 ErrUserNotFound；返回的 DO PasswordHash 已清空。
+// FindByID 按主键查用户。id 用户 ID；找不到返 ErrUserNotFound；返回的 DO PasswordHash 已清空。
 func (r *userRepo) FindByID(ctx context.Context, id string) (*biz.User, error) {
 	po, err := r.data.db.User.Get(ctx, id)
 	if err != nil {
@@ -101,7 +100,7 @@ func (r *userRepo) FindByID(ctx context.Context, id string) (*biz.User, error) {
 	return toBizUser(po, true), nil
 }
 
-// FindByIDWithHash 按主键查用户，保留 PasswordHash。id 是用户 ID；找不到返 ErrUserNotFound。
+// FindByIDWithHash 按主键查用户，保留 PasswordHash。id 用户 ID；找不到返 ErrUserNotFound。
 func (r *userRepo) FindByIDWithHash(ctx context.Context, id string) (*biz.User, error) {
 	po, err := r.data.db.User.Get(ctx, id)
 	if err != nil {
@@ -113,8 +112,7 @@ func (r *userRepo) FindByIDWithHash(ctx context.Context, id string) (*biz.User, 
 	return toBizUser(po, false), nil
 }
 
-// FindByUsername 按用户名查用户。username 是用户名；找不到返 ErrUserNotFound；
-// 返回的 DO 保留 PasswordHash。
+// FindByUsername 按用户名查用户。username 用户名；找不到返 ErrUserNotFound；返回的 DO 保留 PasswordHash。
 func (r *userRepo) FindByUsername(ctx context.Context, username string) (*biz.User, error) {
 	po, err := r.data.db.User.Query().Where(user.UsernameEQ(username)).Only(ctx)
 	if err != nil {
@@ -127,8 +125,7 @@ func (r *userRepo) FindByUsername(ctx context.Context, username string) (*biz.Us
 	return toBizUser(po, false), nil
 }
 
-// FindByPhone 按手机号查用户。phone 是手机号；找不到返 ErrUserNotFound；
-// 手机号全局唯一，最多一个结果。返回的 DO 保留 PasswordHash。
+// FindByPhone 按手机号查用户。phone 手机号；找不到返 ErrUserNotFound；手机号全局唯一，最多一个结果。返回的 DO 保留 PasswordHash。
 func (r *userRepo) FindByPhone(ctx context.Context, phone string) (*biz.User, error) {
 	po, err := r.data.db.User.Query().Where(user.PhoneEQ(phone)).Only(ctx)
 	if err != nil {
@@ -140,8 +137,7 @@ func (r *userRepo) FindByPhone(ctx context.Context, phone string) (*biz.User, er
 	return toBizUser(po, false), nil
 }
 
-// FindByIDs 批量按 ID 查用户。ids 是用户 ID 列表；空 ids 返空切片；
-// 找不到的 id 在结果中不出现，不返错。返回顺序与 ids 无关。
+// FindByIDs 批量按 ID 查用户。ids 用户 ID 列表；空 ids 返空切片；找不到的 id 在结果中不出现，不返错。返回顺序与 ids 无关。
 func (r *userRepo) FindByIDs(ctx context.Context, ids []string) ([]*biz.User, error) {
 	if len(ids) == 0 {
 		return []*biz.User{}, nil
@@ -223,7 +219,8 @@ func (r *userRepo) UpdatePassword(ctx context.Context, id string, newHash string
 // UpdateStatus 改账号状态。
 // id 用户 ID
 // status 目标状态
-// 找不到返 ErrUserNotFound
+//
+// 找不到返 ErrUserNotFound。
 func (r *userRepo) UpdateStatus(ctx context.Context, id string, status biz.UserStatus) error {
 	_, err := r.data.db.User.UpdateOneID(id).SetStatus(uint8(status)).Save(ctx)
 	if err != nil {

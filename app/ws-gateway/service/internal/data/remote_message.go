@@ -1,5 +1,4 @@
-// 本文件是 message service 的**远程** gRPC client —— ws-gateway 跨进程转发聊天帧。
-// 网关不落库，只转发。
+// 本文件是 message service 的远程 gRPC client —— ws-gateway 跨进程转发聊天帧。
 package data
 
 import (
@@ -21,11 +20,13 @@ import (
 )
 
 // RemoteMessageClient 暴露网关实际用到的三个方法。
+// 三个方法都走调用方的用户 JWT —— message 服务靠它确认调用方身份。
 type RemoteMessageClient interface {
-	// 走调用方的用户 JWT —— message 服务要确认「发消息的人是不是会话成员」
+	// SendMessage 发消息。
 	SendMessage(ctx context.Context, token string, conversationID uint64, typ uint8, content string) (*messagev1.MessageInfo, error)
+	// ListMessages 拉历史消息。
 	ListMessages(ctx context.Context, token string, conversationID uint64, cursor uint64, limit int32) ([]*messagev1.MessageInfo, uint64, error)
-	// 拉「比某个 id 更新的」消息，按 id 正序。断线重连补消息用。
+	// ListMessagesSince 拉「比某个 id 更新的」消息，按 id 正序。断线重连补消息用。
 	ListMessagesSince(ctx context.Context, token string, conversationID, sinceID uint64, limit int32) ([]*messagev1.MessageInfo, uint64, bool, error)
 }
 
@@ -72,6 +73,7 @@ type remoteMessageGRPCClient struct {
 // conversationID 会话 ID
 // typ 消息类型
 // content 消息内容
+// 返回落库后的消息。
 func (c *remoteMessageGRPCClient) SendMessage(ctx context.Context, token string, conversationID uint64, typ uint8, content string) (*messagev1.MessageInfo, error) {
 	req := &messagev1.SendMessageRequest{
 		ConversationId: conversationID,
@@ -90,6 +92,7 @@ func (c *remoteMessageGRPCClient) SendMessage(ctx context.Context, token string,
 // conversationID 会话 ID
 // cursor 0 表示从最新开始
 // limit 单页条数
+// 返回消息列表与下一页游标。
 func (c *remoteMessageGRPCClient) ListMessages(ctx context.Context, token string, conversationID uint64, cursor uint64, limit int32) ([]*messagev1.MessageInfo, uint64, error) {
 	req := &messagev1.ListMessagesRequest{
 		ConversationId: conversationID,
@@ -108,6 +111,7 @@ func (c *remoteMessageGRPCClient) ListMessages(ctx context.Context, token string
 // conversationID 会话 ID
 // sinceID 基准消息 id
 // limit 单页条数
+// 返回消息列表、最后一条消息 id、是否还有更多。
 func (c *remoteMessageGRPCClient) ListMessagesSince(ctx context.Context, token string, conversationID, sinceID uint64, limit int32) ([]*messagev1.MessageInfo, uint64, bool, error) {
 	req := &messagev1.ListMessagesSinceRequest{
 		ConversationId: conversationID,
@@ -122,9 +126,7 @@ func (c *remoteMessageGRPCClient) ListMessagesSince(ctx context.Context, token s
 }
 
 // messageTypeFromUint8 把 uint8 消息类型转成 proto 枚举。
-//
 // 每个类型都要显式列出来 —— 漏一个它就掉进 default 变成文本消息。
-// 踩过：漏了 4（视频），视频消息发出去变成了正文里一串 URL。
 func messageTypeFromUint8(t uint8) messagev1.MessageType {
 	switch t {
 	case 2:
@@ -138,7 +140,8 @@ func messageTypeFromUint8(t uint8) messagev1.MessageType {
 	}
 }
 
-// withToken 把 token 放进出站 metadata 的 Authorization 头。token 是用户 JWT。
+// withToken 把 token 放进出站 metadata 的 Authorization 头。
+// token 用户 JWT
 func withToken(ctx context.Context, token string) context.Context {
 	if token == "" {
 		return ctx

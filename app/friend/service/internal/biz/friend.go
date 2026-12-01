@@ -44,7 +44,6 @@ func truncateRunes(s string, max int) string {
 	if max <= 0 {
 		return ""
 	}
-	// rune 数不超过 max 就别动 —— 避免无谓的分配。
 	if utf8.RuneCountInString(s) <= max {
 		return s
 	}
@@ -142,9 +141,10 @@ type FriendUsecase struct {
 }
 
 // NewFriendUsecase 构造 FriendUsecase。
-// profiles nil 时走降级
-// limiter nil 时关闭限频
-// logger nil 时用 slog.Default
+// repo 好友仓储
+// profiles 拉好友资料的依赖，nil 时走降级
+// limiter 频控，nil 时关闭限频
+// logger 日志器，nil 时用 slog.Default
 func NewFriendUsecase(repo FriendRepo, profiles FriendProfileFetcher, limiter FriendLimiter, logger *slog.Logger) *FriendUsecase {
 	if logger == nil {
 		logger = slog.Default()
@@ -156,13 +156,11 @@ func NewFriendUsecase(repo FriendRepo, profiles FriendProfileFetcher, limiter Fr
 }
 
 // Apply 发起好友申请。
-// callerID 申请人 ID
-// targetID 被申请人 ID
-// message 申请附言
 // callerID 调用方 uid
 // targetID 目标 uid
 // message 申请附言，超过 200 字符截断并 trim 空格。
 // callerID == targetID 返 ErrFriendSelf；已是好友或已 PENDING 折叠相应错误；反向 PENDING 自动收尾成 ACCEPTED。
+// 返回 (申请记录, 错误)。
 func (uc *FriendUsecase) Apply(ctx context.Context, callerID, targetID string, message string) (*FriendApplyResult, error) {
 	if uc.repo == nil {
 		return nil, ErrFriendInvalidArgument
@@ -185,7 +183,7 @@ func (uc *FriendUsecase) Apply(ctx context.Context, callerID, targetID string, m
 		return nil, err
 	}
 
-	// 正向处理：ACCEPTED/PENDING 直接报错；REJECTED 删除后走新建。
+	// 正向：ACCEPTED/PENDING 直接报错；REJECTED 删除后走新建。
 	if forward != nil {
 		switch forward.Status {
 		case FriendStatusAccepted:
@@ -199,18 +197,17 @@ func (uc *FriendUsecase) Apply(ctx context.Context, callerID, targetID string, m
 		}
 	}
 
-	// 反向处理：PENDING 自动收尾成 ACCEPTED；ACCEPTED 已是好友；REJECTED 不允许翻盘。
+	// 反向：PENDING 自动收尾成 ACCEPTED；ACCEPTED 已是好友；REJECTED 不允许翻盘。
 	if reverse != nil {
 		if reverse.Status == FriendStatusAccepted {
 			return nil, ErrFriendAlreadyFriends
 		}
 		if reverse.Status == FriendStatusPending {
-			// 用带状态守卫的版本：并发下对方可能已经 Accept/Reject 了这条申请，
+			// 带状态守卫的版本：并发下对方可能已经 Accept/Reject 了这条申请，
 			// 无守卫的 UpdateStatus 会把已经 rejected 的记录改回 accepted。
 			accepted, err := uc.repo.UpdateStatusIfRecipient(ctx, reverse.ID, callerID, FriendStatusPending, FriendStatusAccepted)
 			if err != nil {
 				if errors.Is(err, ErrFriendNotFound) {
-					// 并发被别人抢先处理了 —— 重读一次看现在是什么状态。
 					return nil, ErrFriendAlreadyFriends
 				}
 				return nil, err
@@ -241,6 +238,7 @@ func (uc *FriendUsecase) Apply(ctx context.Context, callerID, targetID string, m
 // callerID 申请人 ID
 // targetID 被申请人 ID
 // retries 剩余重试次数
+// 返回 (申请记录, 错误)。
 func (uc *FriendUsecase) resolveApplyConflict(ctx context.Context, callerID, targetID string, retries int) (*FriendApplyResult, error) {
 	forward, reverse, err := uc.repo.FindBothDirections(ctx, callerID, targetID)
 	if err != nil {
@@ -280,6 +278,7 @@ func (uc *FriendUsecase) resolveApplyConflict(ctx context.Context, callerID, tar
 // callerID 操作者 ID
 // requestID 申请记录的主键
 // callerID 必须是 PENDING 的目标方，否则折叠 PENDING_NOT_FOUND 或 NOT_RECIPIENT。
+// 返回 (好友关系, 错误)。
 func (uc *FriendUsecase) Accept(ctx context.Context, callerID string, requestID uint64) (*Friend, error) {
 	if uc.repo == nil {
 		return nil, ErrFriendInvalidArgument
@@ -293,7 +292,6 @@ func (uc *FriendUsecase) Accept(ctx context.Context, callerID string, requestID 
 
 	updated, err := uc.repo.UpdateStatusIfRecipient(ctx, requestID, callerID, FriendStatusPending, FriendStatusAccepted)
 	if err == nil {
-		// 归一化「对方」到 FriendID：caller 是接收方，对方是发起方
 		return normalizePeer(updated, callerID), nil
 	}
 	if !errors.Is(err, ErrFriendNotFound) {
@@ -320,6 +318,7 @@ func (uc *FriendUsecase) Accept(ctx context.Context, callerID string, requestID 
 // Reject 拒绝申请。
 // callerID 操作者 ID
 // requestID 申请记录的主键。鉴权同 Accept
+// 返回错误。
 func (uc *FriendUsecase) Reject(ctx context.Context, callerID string, requestID uint64) error {
 	if uc.repo == nil {
 		return ErrFriendInternal
@@ -358,6 +357,7 @@ func (uc *FriendUsecase) Reject(ctx context.Context, callerID string, requestID 
 // Remove 删好友。
 // callerID 操作者 ID
 // friendID 对方 ID，任意一方调用皆可
+// 返回错误。
 func (uc *FriendUsecase) Remove(ctx context.Context, callerID, friendID string) error {
 	if uc.repo == nil {
 		return ErrFriendInternal
@@ -387,6 +387,7 @@ func (uc *FriendUsecase) Remove(ctx context.Context, callerID, friendID string) 
 // cursor 上一页末位 ID
 // limit 每页条数
 // limit <= 0 走默认 50，末位 ID 即 next_cursor。
+// 返回 (好友列表, next_cursor, 错误)。
 func (uc *FriendUsecase) List(ctx context.Context, callerID string, cursor uint64, limit int) ([]*Friend, uint64, error) {
 	if uc.repo == nil {
 		return nil, 0, ErrFriendInternal
@@ -428,6 +429,7 @@ func (uc *FriendUsecase) List(ctx context.Context, callerID string, cursor uint6
 // normalizePeer 把记录的「对方」归一化到 FriendID，返回副本。
 // f 原记录
 // callerID 操作者 ID
+// 返回归一化后的副本。
 func normalizePeer(f *Friend, callerID string) *Friend {
 	if f == nil {
 		return nil
@@ -446,6 +448,7 @@ func normalizePeer(f *Friend, callerID string) *Friend {
 // cursor 上一页末位 ID
 // limit 每页条数。limit <= 0 走默认 50
 // 返回的 Friend.FriendID 指「申请发起方」。
+// 返回 (申请列表, next_cursor, 错误)。
 func (uc *FriendUsecase) ListPendingRequests(ctx context.Context, callerID string, cursor uint64, limit int) ([]*Friend, uint64, error) {
 	if uc.repo == nil {
 		return nil, 0, ErrFriendInvalidArgument
@@ -470,8 +473,8 @@ func (uc *FriendUsecase) ListPendingRequests(ctx context.Context, callerID strin
 		}
 	}
 	var nextCursor uint64
-	// 游标要取本页最后一条返回的记录的 id（out[len(out)-1]），
-	// 不是 all[len(all)-1] —— 后者是多取出来的哨兵记录，不在响应里。
+	// 游标要取本页最后一条返回的记录的 id，不是 all[len(all)-1] ——
+	// 后者是多取出来的哨兵记录，不在响应里。
 	if len(all) > limit && len(out) > 0 {
 		nextCursor = out[len(out)-1].ID
 	}
@@ -481,7 +484,9 @@ func (uc *FriendUsecase) ListPendingRequests(ctx context.Context, callerID strin
 	return out, nextCursor, nil
 }
 
-// CountPending 统计 caller 作为目标方收到的 PENDING 申请总数。callerID 是操作者 ID。
+// CountPending 统计 caller 作为目标方收到的 PENDING 申请总数。
+// callerID 操作者 ID
+// 返回 (待处理数, 错误)。
 func (uc *FriendUsecase) CountPending(ctx context.Context, callerID string) (uint64, error) {
 	if uc.repo == nil {
 		return 0, ErrFriendInvalidArgument
@@ -496,6 +501,7 @@ func (uc *FriendUsecase) CountPending(ctx context.Context, callerID string) (uin
 // fetcher 拉资料的依赖
 // callerID 操作者 ID
 // friends 待补全的记录。整批 err 降级
+// 返回错误。
 func fillProfiles(ctx context.Context, fetcher FriendProfileFetcher, callerID string, friends []*Friend) error {
 	if fetcher == nil || len(friends) == 0 {
 		return nil

@@ -15,7 +15,7 @@ import (
 // 错误原因在 api/message/service/v1/error_reason.proto 里声明 ——
 // 跟其他域的命名风格一致，前端按 reason 字符串映射文案。
 //
-// 图片和视频的错误是**两套**，不是一套：前端按 reason 字段映射文案，
+// 图片和视频的错误是两套，不是一套：前端按 reason 字段映射文案，
 // 「图片格式不支持」和「视频格式不支持」得显示成不同的话。
 var (
 	// ErrStorageNotConfigured 对象存储没配。签发直传凭证时返回。
@@ -59,9 +59,7 @@ func chatImageDir(callerID string) string {
 // chatVideoDir 聊天视频的 object key 前缀。
 // callerID 是调用方 uid。
 //
-// 跟图片一样按 uid 拼 —— 客户端改不了前缀。
-//
-// 图片和视频**必须分目录**：两者的后缀白名单和大小上限不同，
+// 图片和视频必须分目录：两者的后缀白名单和大小上限不同，
 // 混在一个目录里的话，签图片凭证时留下的 key 就能被视频策略校验通过，
 // 反过来也一样。目录一分开，两套策略就彻底隔离了。
 func chatVideoDir(callerID string) string {
@@ -122,10 +120,8 @@ func (uc *MessageUsecase) GetImageUploadToken(ctx context.Context, callerID stri
 //
 // 返回去掉 query 和 fragment 的干净 URL。
 //
-// 三道关：
-//  1. URL 的 host / 目录前缀 / 后缀要在白名单内
-//  2. 前缀必须是自己名下的目录 —— 不能引用别人的图片
-//  3. 对象必须真的存在，且大小和类型符合预期
+// 三道关：host / 目录前缀 / 后缀在白名单内；前缀是自己名下的目录
+// （不能引用别人的图片）；对象真的存在且大小类型符合预期。
 func (uc *MessageUsecase) ValidateImageURL(ctx context.Context, callerID string, raw string) (string, error) {
 	if callerID == "" {
 		return "", ErrMessageInvalidArgument
@@ -163,8 +159,8 @@ func (uc *MessageUsecase) GetVideoUploadToken(ctx context.Context, callerID stri
 //
 // 返回去掉 query 和 fragment 的干净 URL。
 //
-// 跟图片一样三道关：host / 目录前缀 / 后缀要在白名单内，
-// 前缀必须是自己名下的目录，对象必须真的存在且大小类型符合预期。
+// 跟图片一样三道关：host / 目录前缀 / 后缀在白名单内；前缀是自己名下的目录；
+// 对象真的存在且大小类型符合预期。
 func (uc *MessageUsecase) ValidateVideoURL(ctx context.Context, callerID string, raw string) (string, error) {
 	if callerID == "" {
 		return "", ErrMessageInvalidArgument
@@ -220,8 +216,7 @@ func mapUploadError(err error) error {
 // mapVideoUploadError 把 pkg/oss 的框架级错误映射成视频域的 API 错误。
 // err 原始错误
 //
-// 跟 mapUploadError 分开：同样是「后缀不允许」，图片和视频要报不同的 reason，
-// 前端才能显示「图片格式不支持」而不是「视频格式不支持」。
+// 跟 mapUploadError 分开：同样是「后缀不允许」，图片和视频要报不同的 reason。
 func mapVideoUploadError(err error) error {
 	switch err {
 	case oss.ErrUploadNotConfigured:

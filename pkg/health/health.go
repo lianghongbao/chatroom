@@ -4,6 +4,9 @@
 //   - readiness（/readyz）—— 依赖是否可用，决定能否接流量。
 //
 // 依赖分硬 / 软：硬依赖失败返 503，软依赖失败只算 degraded、仍返 200。
+//
+// 两个端点都要用 srv.Handle 注册，绕过 Kratos 中间件链 —— 探针不带 token，
+// JWT 中间件会把它们 401 掉。
 package health
 
 import (
@@ -73,6 +76,7 @@ type Checker struct {
 // NewChecker 构造 Checker。
 // timeout 单项检查超时（<= 0 时用 DefaultTimeout）
 // checks 要跑的依赖检查
+// 返回检查器。
 func NewChecker(timeout time.Duration, checks ...Check) *Checker {
 	if timeout <= 0 {
 		timeout = DefaultTimeout
@@ -84,6 +88,8 @@ func NewChecker(timeout time.Duration, checks ...Check) *Checker {
 // name 检查名
 // hard 是否硬依赖
 // probe 探测函数
+//
+// 硬软只看一个问题：这个依赖挂了，服务还能不能正确处理请求？
 func (c *Checker) Add(name string, hard bool, probe func(ctx context.Context) error) {
 	if c == nil || probe == nil {
 		return
@@ -94,6 +100,8 @@ func (c *Checker) Add(name string, hard bool, probe func(ctx context.Context) er
 }
 
 // Run 跑一遍所有检查，返回整体结果。各检查并行跑。
+// ctx 上下文
+// 返回检查报告。
 func (c *Checker) Run(ctx context.Context) Report {
 	if c == nil {
 		return Report{Status: StatusOK, Checks: map[string]Result{}}
@@ -141,7 +149,10 @@ func (c *Checker) Run(ctx context.Context) Report {
 	return report
 }
 
-// runOne 跑单项检查。check 是要检查的依赖，超时算这项失败。
+// runOne 跑单项检查。
+// ctx 上下文
+// check 要检查的依赖
+// 返回检查结果。超时算这项失败。
 func (c *Checker) runOne(ctx context.Context, check Check) Result {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -157,6 +168,8 @@ func (c *Checker) runOne(ctx context.Context, check Check) Result {
 }
 
 // Ready 返回 readiness handler。硬依赖失败返 503，其余返 200。
+//
+// 探针的 timeoutSeconds 要大于 DefaultTimeout，否则探针先放弃、服务端还在探。
 func (c *Checker) Ready() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		report := c.Run(r.Context())
@@ -172,7 +185,8 @@ func (c *Checker) Ready() http.HandlerFunc {
 	}
 }
 
-// logTransition 只在整体状态变化时记一条日志。report 是本次检查结果。
+// logTransition 只在整体状态变化时记一条日志。
+// report 本次检查结果。
 func (c *Checker) logTransition(report Report) {
 	if c == nil {
 		return
@@ -195,6 +209,9 @@ func (c *Checker) logTransition(report Report) {
 }
 
 // Live 返回 liveness handler。只报进程活着，不碰依赖。
+//
+// 依赖挂了绝不能让它失败：重启 pod 解决不了 MySQL 宕机，只会把降级变成
+// CrashLoopBackOff，故障面更大。
 func Live() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -204,6 +221,7 @@ func Live() http.HandlerFunc {
 }
 
 // SortedNames 返回检查名（排序后），给调用方做稳定输出用。
+// 返回检查名列表。
 func (c *Checker) SortedNames() []string {
 	if c == nil {
 		return nil
@@ -218,7 +236,9 @@ func (c *Checker) SortedNames() []string {
 	return names
 }
 
-// CheckOf 按名字查一项检查，name 是检查名。查不到返回 false。
+// CheckOf 按名字查一项检查。
+// name 检查名
+// 返回 (检查项, 是否找到)。
 func (c *Checker) CheckOf(name string) (Check, bool) {
 	if c == nil {
 		return Check{}, false

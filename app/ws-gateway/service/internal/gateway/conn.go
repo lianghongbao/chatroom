@@ -26,7 +26,7 @@ type Connection struct {
 // ws 底层连接
 // userID 所属用户
 // token 握手带来的 JWT
-// sendQueueSize 写队列长度
+// sendQueueSize 写队列长度，<= 0 用默认值
 func NewConnection(ws *websocket.Conn, userID string, token string, sendQueueSize int) *Connection {
 	if sendQueueSize <= 0 {
 		sendQueueSize = defaultSendQueueSize
@@ -42,7 +42,9 @@ func NewConnection(ws *websocket.Conn, userID string, token string, sendQueueSiz
 	return c
 }
 
-// Send 往写队列里塞一条消息，payload 是待下发的帧内容；返回 false 表示连接已关闭。
+// Send 往写队列里塞一条消息。
+// payload 待下发的帧内容
+// 返回 false 表示连接已关闭。
 func (c *Connection) Send(payload []byte) bool {
 	select {
 	case <-c.closed:

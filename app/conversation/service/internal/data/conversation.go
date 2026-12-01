@@ -24,12 +24,13 @@ const defaultConvListLimit = 50
 
 // conversationRepo biz.ConversationRepo 的 ent 实现。
 type conversationRepo struct {
-	data  *Data
-	cache *ConversationCache // 成员列表缓存（Redis Set）。nil 时降级为每次查库
+	data *Data
+	// cache 成员列表缓存（Redis Set）。nil 时降级为每次查库。
+	cache *ConversationCache
 }
 
 // NewConversationRepo 构造 biz.ConversationRepo 的 ent 实现。
-// d 是 data 客户端。
+// d data 客户端
 func NewConversationRepo(d *Data) biz.ConversationRepo {
 	if d == nil {
 		return nil
@@ -37,15 +38,20 @@ func NewConversationRepo(d *Data) biz.ConversationRepo {
 	return &conversationRepo{data: d, cache: NewConversationCache(d)}
 }
 
-// Save 新建会话 + 成员。c 是待落库的会话。事务内完成，保证 uk_conv_user 不冲突。
+// Save 新建会话 + 成员。
+// ctx 上下文
+// c 待落库的会话
+// 返回 (落库后的会话, 是否复用已有单聊, 错误)。
+//
+// 会话与成员在同一个事务里写，保证 uk_conv_user 不冲突。
 // 单聊复用：事务外先查一次已有单聊，命中直接返回（reused=true）；并发由 pair_key 唯一索引仲裁。
 func (r *conversationRepo) Save(ctx context.Context, c *biz.Conversation) (*biz.Conversation, bool, error) {
 	if c == nil {
 		return nil, false, biz.ErrConversationInvalidArgument
 	}
 
-	// 成员列表升序 —— DO 的约定（MemberIDs / MemberNicknames / MemberAvatars 按下标对齐，
-	// 顺序必须确定）。repo 是公开接口，不能假设调用方都走过 biz。
+	// 成员列表升序 —— DO 的约定（MemberIDs / MemberNicknames / MemberAvatars 按下标对齐，顺序必须确定）。
+	// repo 是公开接口，不能假设调用方都走过 biz。
 	memberIDs := append([]string(nil), c.MemberIDs...)
 	sort.Strings(memberIDs)
 
@@ -136,8 +142,8 @@ func singlePairKey(a, b string) string {
 	return a + "," + b
 }
 
-// isUniqueConstraintErr 判断 err 是不是唯一约束冲突。err 是待判定的错误；
-// MySQL 错误码 1062 (ER_DUP_ENTRY) / 1586 (ER_DUP_ENTRY_WITH_KEY_NAME)。
+// isUniqueConstraintErr 判断 err 是不是唯一约束冲突。
+// err 待判定的错误。MySQL 错误码 1062 (ER_DUP_ENTRY) / 1586 (ER_DUP_ENTRY_WITH_KEY_NAME)。
 func isUniqueConstraintErr(err error) bool {
 	if err == nil {
 		return false
@@ -154,7 +160,10 @@ func isUniqueConstraintErr(err error) bool {
 	return false
 }
 
-// FindByID 按 id 查会话（含成员列表）。id 是会话 ID。
+// FindByID 按 id 查会话（含成员列表）。
+// ctx 上下文
+// id 会话 ID
+// 返回 (会话, 错误)。找不到返 ErrConversationNotFound。
 func (r *conversationRepo) FindByID(ctx context.Context, id uint64) (*biz.Conversation, error) {
 	po, err := r.data.db.Conversation.Get(ctx, id)
 	if err != nil {
@@ -167,8 +176,11 @@ func (r *conversationRepo) FindByID(ctx context.Context, id uint64) (*biz.Conver
 }
 
 // FindSingleByMembers 查两个成员之间的单聊。
+// ctx 上下文
 // a 成员 uid
 // b 成员 uid
+// 返回 (会话, 错误)。找不到返 ErrConversationNotFound。
+//
 // 直接用 pair_key 查 —— 单条索引命中，不用 join conversation_members。
 func (r *conversationRepo) FindSingleByMembers(ctx context.Context, a, b string) (*biz.Conversation, error) {
 	po, err := r.data.db.Conversation.Query().
@@ -185,9 +197,11 @@ func (r *conversationRepo) FindSingleByMembers(ctx context.Context, a, b string)
 }
 
 // ListByUserID 列出该用户参与的会话，按 updated_at DESC, id DESC。
+// ctx 上下文
 // userID 用户 uid
 // cursor 零值表示首页
-// limit 单页条数
+// limit 单页条数，<= 0 走默认 50
+// 返回 (会话列表, 错误)。
 func (r *conversationRepo) ListByUserID(ctx context.Context, userID string, cursor biz.ConversationCursor, limit int) ([]*biz.Conversation, error) {
 	if limit <= 0 {
 		limit = defaultConvListLimit
@@ -197,8 +211,7 @@ func (r *conversationRepo) ListByUserID(ctx context.Context, userID string, curs
 		Order(ent.Desc(conversation.FieldUpdatedAt), ent.Desc(conversation.FieldID)).
 		Limit(limit)
 	if !cursor.IsZero() {
-		// 反查游标行的 updated_at。查不到（会话被删了）时退化成「只按 id 继续」，
-		// 保证分页不会因为一行被删就整个卡住。
+		// 反查游标行的 updated_at。查不到（会话被删了）时退化成「只按 id 继续」，保证分页不会因为一行被删就整个卡住。
 		anchor, err := r.data.db.Conversation.Get(ctx, cursor.ID)
 		if err != nil {
 			if !ent.IsNotFound(err) {
@@ -236,8 +249,10 @@ func (r *conversationRepo) ListByUserID(ctx context.Context, userID string, curs
 }
 
 // IsMember 判断 user 是否是会话成员。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 用户 uid
+// 返回 (是否成员, 错误)。非成员返 (false, nil)。
 func (r *conversationRepo) IsMember(ctx context.Context, conversationID uint64, userID string) (bool, error) {
 	n, err := r.data.db.ConversationMember.Query().
 		Where(
@@ -252,9 +267,12 @@ func (r *conversationRepo) IsMember(ctx context.Context, conversationID uint64, 
 }
 
 // UpdateUnread 增减某成员的会话级未读数，返回更新后的值，不会减到 0 以下。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 成员 uid
 // delta 增减量
+// 返回 (更新后的未读数, 错误)。成员不存在返 ErrConversationNotFound。
+//
 // 走原生 SQL 的原子表达式 SET unread_count = GREATEST(unread_count + ?, 0)，避免读-改-写丢失更新。
 func (r *conversationRepo) UpdateUnread(ctx context.Context, conversationID uint64, userID string, delta int32) (uint32, error) {
 	if r.data.sqlDB == nil {
@@ -292,10 +310,12 @@ func (r *conversationRepo) UpdateUnread(ctx context.Context, conversationID uint
 }
 
 // UpdateUnreadBatch 批量增减多个成员的未读数，返回成功更新的成员数。
+// ctx 上下文
 // conversationID 会话 ID
 // userIDs 成员 uid 列表
 // delta 增减量
-// 不是成员的 uid 不算失败
+// 返回 (成功更新的成员数, 错误)。不是成员的 uid 不算失败。
+//
 // 成员数单独查，不用 RowsAffected 近似 —— GREATEST 钳回 0 时 affected 会是 0。
 func (r *conversationRepo) UpdateUnreadBatch(ctx context.Context, conversationID uint64, userIDs []string, delta int32) (uint32, error) {
 	if r.data.sqlDB == nil {
@@ -330,8 +350,7 @@ func (r *conversationRepo) UpdateUnreadBatch(ctx context.Context, conversationID
 		args = append(args, uid)
 	}
 
-	// 占位符数量由 uid 个数决定 —— 拼出来的 SQL 里只有问号，
-	// 用户输入（uid）走参数绑定，不会拼进语句。
+	// 占位符数量由 uid 个数决定 —— 拼出来的 SQL 里只有问号，用户输入（uid）走参数绑定，不会拼进语句。
 	updateSQL := fmt.Sprintf(`UPDATE conversation_members
 		SET unread_count = GREATEST(unread_count + ?, 0)
 		WHERE conversation_id = ? AND user_id IN (%s)`, placeholders)
@@ -354,8 +373,10 @@ func (r *conversationRepo) UpdateUnreadBatch(ctx context.Context, conversationID
 }
 
 // GetUnread 查某成员的会话级未读数。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 成员 uid
+// 返回 (未读数, 错误)。成员不存在返 ErrConversationNotFound。
 func (r *conversationRepo) GetUnread(ctx context.Context, conversationID uint64, userID string) (uint32, error) {
 	po, err := r.data.db.ConversationMember.Query().
 		Where(
@@ -373,8 +394,10 @@ func (r *conversationRepo) GetUnread(ctx context.Context, conversationID uint64,
 }
 
 // ClearUnread 把某成员的会话级未读数清零，返回清零后的值。成员不存在返 ErrConversationNotFound。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 成员 uid
+// 返回 (清零后的值, 错误)。
 func (r *conversationRepo) ClearUnread(ctx context.Context, conversationID uint64, userID string) (uint32, error) {
 	// 先确认成员行存在。不能靠 UPDATE 的 affected 行数判断 ——
 	// ent 的 UPDATE 只统计「值真的变了」的行，未读数本来就是 0 时 affected 为 0。
@@ -403,7 +426,9 @@ func (r *conversationRepo) ClearUnread(ctx context.Context, conversationID uint6
 }
 
 // ListUnread 查某 uid 在所有会话的未读数（key = conversation_id），只返回未读数 > 0 的会话。
-// userID 是用户 uid。
+// ctx 上下文
+// userID 用户 uid
+// 返回 (会话 ID → 未读数, 错误)。
 func (r *conversationRepo) ListUnread(ctx context.Context, userID string) (map[uint64]uint32, error) {
 	pos, err := r.data.db.ConversationMember.Query().
 		Where(
@@ -421,12 +446,15 @@ func (r *conversationRepo) ListUnread(ctx context.Context, userID string) (map[u
 	return out, nil
 }
 
-// AddMembers 批量加成员，返回 (实际新增数, 加完后的成员总数)，成员数在事务内数出来 —— 并发下这个数才是真值。
+// AddMembers 批量加成员，返回 (实际新增数, 加完后的成员总数)。
+// ctx 上下文
 // conversationID 会话 ID
 // userIDs 要加的用户 uid
+// 返回 (实际新增数, 加完后的成员总数, 错误)。
+//
+// 成员数在事务内数出来 —— 并发下这个数才是真值。
 func (r *conversationRepo) AddMembers(ctx context.Context, conversationID uint64, userIDs []string) (int, int, error) {
-	// userIDs 为空不是错误 —— 调用方想拿一个准确的成员数。这种情况照样数一遍，
-	// 返回 (0, 当前总数)。
+	// userIDs 为空不是错误 —— 调用方想拿一个准确的成员数。这种情况照样数一遍，返回 (0, 当前总数)。
 	if len(userIDs) == 0 {
 		total, err := r.data.db.ConversationMember.Query().
 			Where(conversationmember.ConversationIDEQ(conversationID)).
@@ -470,8 +498,7 @@ func (r *conversationRepo) AddMembers(ctx context.Context, conversationID uint64
 		if n > 0 {
 			continue
 		}
-		// 上限是「最多 MaxGroupMembers 人」。判断的是加完之后的人数：
-		// current+added+1 > Max 才算超限。
+		// 上限是「最多 MaxGroupMembers 人」。判断的是加完之后的人数：current+added+1 > Max 才算超限。
 		if current+added+1 > biz.MaxGroupMembers {
 			return 0, 0, biz.ErrConversationMemberLimit
 		}
@@ -501,9 +528,11 @@ func (r *conversationRepo) AddMembers(ctx context.Context, conversationID uint64
 	return added, total, nil
 }
 
-// RemoveMember 踢人。找不到成员返 ErrConversationNotFound。返回踢完后的成员总数（事务内数出）。
+// RemoveMember 踢人。找不到成员返 ErrConversationNotFound。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 被踢的用户 uid
+// 返回 (踢完后的成员总数, 错误)。成员数在事务内数出。
 func (r *conversationRepo) RemoveMember(ctx context.Context, conversationID uint64, userID string) (int, error) {
 	tx, err := r.data.db.Tx(ctx)
 	if err != nil {
@@ -552,9 +581,11 @@ func (r *conversationRepo) RemoveMember(ctx context.Context, conversationID uint
 }
 
 // UpdateGroupInfo 改群名 / 群头像。
+// ctx 上下文
 // id 会话 ID
 // name 新群名。空串表示不改群名。
 // avatar 新群头像地址。空串表示不改头像。
+// 返回 (会话, 错误)。找不到会话返 ErrConversationNotFound。
 //
 // 两个都空串时不做任何更新 —— biz 层已经挡掉了「无操作」，
 // 这里再挡一道是为了不让空更新把 updated_at 刷新掉。
@@ -577,8 +608,10 @@ func (r *conversationRepo) UpdateGroupInfo(ctx context.Context, id uint64, name,
 }
 
 // TransferOwner 转让群主，事务内完成。新群主必须在会里，否则返 ErrConversationNotFound。
+// ctx 上下文
 // conversationID 会话 ID
 // newOwnerID 新群主的 uid
+// 返回 (会话, 错误)。
 func (r *conversationRepo) TransferOwner(ctx context.Context, conversationID uint64, newOwnerID string) (*biz.Conversation, error) {
 	tx, err := r.data.db.Tx(ctx)
 	if err != nil {
@@ -622,7 +655,11 @@ func (r *conversationRepo) TransferOwner(ctx context.Context, conversationID uin
 	return r.toBizWithMembers(ctx, po)
 }
 
-// Dissolve 解散会话，连同全部成员记录一起删掉。conversationID 是会话 ID。
+// Dissolve 解散会话，连同全部成员记录一起删掉。
+// ctx 上下文
+// conversationID 会话 ID
+// 返回 (错误)。找不到会话返 ErrConversationNotFound。
+//
 // 事务内完成；成员记录有指向 conversations 的外键，所以先删成员再删会话。
 func (r *conversationRepo) Dissolve(ctx context.Context, conversationID uint64) error {
 	tx, err := r.data.db.Tx(ctx)
@@ -658,7 +695,10 @@ func (r *conversationRepo) Dissolve(ctx context.Context, conversationID uint64) 
 	return nil
 }
 
-// TouchConversation 更新会话的 updated_at（成员变动 / 改名时调用）。id 是会话 ID。
+// TouchConversation 更新会话的 updated_at（成员变动 / 改名时调用）。
+// ctx 上下文
+// id 会话 ID
+// 返回 (错误)。
 func (r *conversationRepo) TouchConversation(ctx context.Context, id uint64) error {
 	_, err := r.data.db.Conversation.UpdateOneID(id).
 		SetUpdatedAt(time.Now()).
@@ -667,12 +707,14 @@ func (r *conversationRepo) TouchConversation(ctx context.Context, id uint64) err
 }
 
 // toBizWithMembers ent PO → biz DO，含成员列表。成员列表走 Redis 缓存，未命中查库并回填。
-// po 是 ent 会话行。
+// ctx 上下文
+// po ent 会话行
+// 返回 (会话, 错误)。
 func (r *conversationRepo) toBizWithMembers(ctx context.Context, po *ent.Conversation) (*biz.Conversation, error) {
 	if po == nil {
 		return nil, biz.ErrConversationNotFound
 	}
-	// 版本号要在查库**之前**取 —— 回填时带着它，
+	// 版本号要在查库之前取 —— 回填时带着它，
 	// 期间有人改成员的话版本会变，回填自动放弃（见 SetMembers 的注释）。
 	ver := r.cache.MembersVersion(ctx, po.ID)
 
@@ -692,11 +734,9 @@ func (r *conversationRepo) toBizWithMembers(ctx context.Context, po *ent.Convers
 		if !r.cache.SetMembers(ctx, po.ID, members, ver) {
 			// 回填撞上版本变化（期间有人改成员）—— 拿着最新版本再试一次。
 			//
-			// 不重试的话缓存会一直空着：每次读都带着已经过时的版本号，
-			// 每次回填都被 Lua 挡掉。建会话时成员是一个个加的，
-			// 每次加都 bump 版本号 —— 于是没有任何一次回填能成功，
-			// 缓存直到 TTL 到期都是空的。下游（网关的广播）拿到空列表，
-			// 消息就发不出去。
+			// 不重试的话缓存会一直空着：每次读都带着已经过时的版本号，每次回填都被 Lua 挡掉。
+			// 建会话时成员是一个个加的，每次加都 bump 版本号 —— 于是没有任何一次回填能成功，
+			// 缓存直到 TTL 到期都是空的。下游（网关的广播）拿到空列表，消息就发不出去。
 			//
 			// 重试一次就够：再撞上就是真在改成员，下次读会重新回源。
 			ver = r.cache.MembersVersion(ctx, po.ID)
@@ -716,7 +756,10 @@ func (r *conversationRepo) toBizWithMembers(ctx context.Context, po *ent.Convers
 	}, nil
 }
 
-// membersFromDB 直接查库拿成员列表（升序）。conversationID 是会话 ID。
+// membersFromDB 直接查库拿成员列表（升序）。
+// ctx 上下文
+// conversationID 会话 ID
+// 返回 (成员 uid 列表, 错误)。
 func (r *conversationRepo) membersFromDB(ctx context.Context, conversationID uint64) ([]string, error) {
 	pos, err := r.data.db.ConversationMember.Query().
 		Where(conversationmember.ConversationIDEQ(conversationID)).
@@ -735,13 +778,14 @@ func (r *conversationRepo) membersFromDB(ctx context.Context, conversationID uin
 // ConversationCache 会话相关 Redis 缓存。key 是 chatroom:conv:{id}:members（Set，会话成员 uid）。
 // 缓存是派生数据，MySQL 是权威源：写路径「先写库，再删缓存」，读路径未命中回源。
 type ConversationCache struct {
-	rdb        redis.Cmdable
-	membersTTL time.Duration // 成员列表缓存 TTL。成员变动时主动删，短 TTL 是漏删时的兜底
+	rdb redis.Cmdable
+	// membersTTL 成员列表缓存 TTL。成员变动时主动删，短 TTL 是漏删时的兜底。
+	membersTTL time.Duration
 }
 
 // NewConversationCache 构造 ConversationCache。
-// d 是 data 客户端
-// Redis 不可用时返 nil。
+// d data 客户端
+// 返回 (*ConversationCache, 无)。Redis 不可用时返 nil。
 func NewConversationCache(d *Data) *ConversationCache {
 	if d == nil || d.Redis() == nil {
 		return nil
@@ -749,13 +793,14 @@ func NewConversationCache(d *Data) *ConversationCache {
 	return &ConversationCache{rdb: d.Redis(), membersTTL: 5 * time.Minute}
 }
 
-// convMembersKey 会话成员集合 key。conversationID 是会话 ID。
+// convMembersKey 会话成员集合 key。
+// conversationID 会话 ID
 func convMembersKey(conversationID uint64) string {
 	return "chatroom:conv:" + formatUint(conversationID) + ":members"
 }
 
-// convMembersVerKey 会话成员集合的版本号 key。conversationID 是会话 ID；
-// 回填时用 Lua 比对版本，版本变了就放弃回填。
+// convMembersVerKey 会话成员集合的版本号 key。
+// conversationID 会话 ID。回填时用 Lua 比对版本，版本变了就放弃回填。
 func convMembersVerKey(conversationID uint64) string {
 	return "chatroom:conv:" + formatUint(conversationID) + ":members:ver"
 }
@@ -765,8 +810,10 @@ func formatUint(v uint64) string {
 	return strconv.FormatUint(v, 10)
 }
 
-// Members 读会话成员 uid 列表（升序）。conversationID 是会话 ID，未命中返 (nil, nil)；
-// 第二个返回值是回填时该带的版本号（读成员列表之前取）。
+// Members 读会话成员 uid 列表（升序）。
+// ctx 上下文
+// conversationID 会话 ID
+// 返回 (成员 uid 列表, 回填时该带的版本号, 错误)。未命中返 (nil, 0, nil)。
 func (c *ConversationCache) Members(ctx context.Context, conversationID uint64) ([]string, int64, error) {
 	if c == nil || c.rdb == nil {
 		return nil, 0, nil
@@ -784,7 +831,10 @@ func (c *ConversationCache) Members(ctx context.Context, conversationID uint64) 
 	return out, 0, nil
 }
 
-// MembersVersion 读成员集合的版本号。conversationID 是会话 ID，缺失返 0。
+// MembersVersion 读成员集合的版本号。
+// ctx 上下文
+// conversationID 会话 ID
+// 返回 (版本号, 无)。缺失返 0。
 func (c *ConversationCache) MembersVersion(ctx context.Context, conversationID uint64) int64 {
 	if c == nil || c.rdb == nil {
 		return 0
@@ -801,10 +851,10 @@ func (c *ConversationCache) MembersVersion(ctx context.Context, conversationID u
 }
 
 // SetMembers 回填会话成员集合。
+// ctx 上下文
 // conversationID 会话 ID
 // members 成员 uid 列表
-// ver 是回源之前取到的版本号；版本变了就放弃回填。
-//
+// ver 回源之前取到的版本号；版本变了就放弃回填。
 // 返回是否回填成功 —— 版本对不上时返回 false，调用方可以拿最新版本再试一次。
 func (c *ConversationCache) SetMembers(ctx context.Context, conversationID uint64, members []string, ver int64) bool {
 	if c == nil || c.rdb == nil || len(members) == 0 {
@@ -844,7 +894,9 @@ return 1
 	return res == 1
 }
 
-// InvalidateMembers 删掉会话成员集合缓存并把版本号 +1。conversationID 是会话 ID。
+// InvalidateMembers 删掉会话成员集合缓存并把版本号 +1。
+// ctx 上下文
+// conversationID 会话 ID
 func (c *ConversationCache) InvalidateMembers(ctx context.Context, conversationID uint64) {
 	if c == nil || c.rdb == nil {
 		return

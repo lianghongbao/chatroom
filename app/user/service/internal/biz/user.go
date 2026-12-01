@@ -33,8 +33,7 @@ var (
 	ErrUserRateLimited = kratoserrors.TooManyRequests(v1.ErrorReason_USER_RATE_LIMITED.String(), "too many requests, try again later")
 )
 
-// 输入长度上限。schema 里没给 username / nickname / avatar 定 MaxLen，
-// 所以得在 biz 层挡 —— 否则超长值会一路写进库（MySQL 那边也可能截断）。
+// 输入长度上限。schema 里没给 username / nickname / avatar 定 MaxLen，得在 biz 层挡。
 const (
 	MinPasswordLength = 6
 	MaxPasswordLength = 72 // bcrypt 的硬上限，超过会被 bcrypt 拒绝
@@ -46,10 +45,9 @@ const (
 )
 
 // validatePhone 校验手机号格式。
-// phone 是待校验的手机号；空串视为「不填」，返回 nil。
+// phone 待校验的手机号；空串视为「不填」，返回 nil。
 //
-// 只做格式校验，不查库 —— 唯一性由数据库的唯一索引最终仲裁
-// （并发下两个请求同时通过应用层校验，靠索引兜住）。
+// 只做格式校验，不查库 —— 唯一性由数据库的唯一索引最终仲裁。
 func validatePhone(phone string) error {
 	if phone == "" {
 		return nil
@@ -57,7 +55,7 @@ func validatePhone(phone string) error {
 	if len(phone) != PhoneLength {
 		return ErrUserInvalidArgument
 	}
-	// 首位必须是 1，第二位 3-9（正则里就是 [3-9]），其余 9 位必须是数字。
+	// 首位必须是 1，第二位 3-9，其余 9 位必须是数字。
 	for i, c := range phone {
 		switch {
 		case i == 0:
@@ -88,8 +86,7 @@ func validatePassword(password string) error {
 	if len(password) < MinPasswordLength {
 		return ErrUserInvalidArgument
 	}
-	// bcrypt 只吃前 72 字节，超长会被 bcrypt.ErrPasswordTooLong 拒掉。
-	// 提前挡掉，给用户一个明确的 400 而不是 500。
+	// bcrypt 只吃前 72 字节，超长会被 bcrypt.ErrPasswordTooLong 拒掉；提前挡掉，给用户一个明确的 400 而不是 500。
 	if len(password) > MaxPasswordLength {
 		return ErrUserInvalidArgument
 	}
@@ -141,15 +138,14 @@ func hashPassword(password string) (string, error) {
 	return string(hash), nil
 }
 
-// token 类型常量。access/refresh 共用 sign，通过 typ claim 区分用途。
+// token 类型常量。access / refresh 共用 sign，通过 typ claim 区分用途。
 const (
 	tokenTypeAccess  = "access"
 	tokenTypeRefresh = "refresh"
 	defaultIssuer    = "chatroom"
 )
 
-// User 用户领域模型。Email / Phone 仅自己可见；IsVisibleToStranger=false 时
-// GetUserByID 对他人折叠成 NOT_FOUND。
+// User 用户领域模型。Email / Phone 仅自己可见；IsVisibleToStranger=false 时 GetUserByID 对他人折叠成 NOT_FOUND。
 type User struct {
 	ID                  string
 	Username            string
@@ -185,13 +181,13 @@ type UserRepo interface {
 	FindByUsername(ctx context.Context, username string) (*User, error)
 	// FindByPhone 按手机号查用户。手机号全局唯一，最多一个结果。
 	FindByPhone(ctx context.Context, phone string) (*User, error)
-	// 批量查；找不到的 id 在结果中不出现，不返错。返回顺序与 ids 无关
+	// FindByIDs 批量查；找不到的 id 在结果中不出现，不返错。返回顺序与 ids 无关。
 	FindByIDs(ctx context.Context, ids []string) ([]*User, error)
 	Update(ctx context.Context, id string, nickname, avatar string) (*User, error)
-	// 仅传非 nil 指针的字段被写入。Phone / Email 都在里面（见 UserUpdateFields）。
+	// UpdateFields 仅传非 nil 指针的字段被写入。Phone / Email 都在里面（见 UserUpdateFields）。
 	UpdateFields(ctx context.Context, id string, fields UserUpdateFields) (*User, error)
 	UpdatePassword(ctx context.Context, id string, newHash string) error
-	// 改账号状态（禁用 / 解禁）。调用方是管理侧，不开放给普通用户
+	// UpdateStatus 改账号状态（禁用 / 解禁）。调用方是管理侧，不开放给普通用户。
 	UpdateStatus(ctx context.Context, id string, status UserStatus) error
 }
 
@@ -201,16 +197,14 @@ type UserUpdateFields struct {
 	Avatar   *string
 	// Phone 手机号。指针非 nil 时写入；指向空串表示「清空手机号」。
 	Phone *string
-	// Email 邮箱。指针非 nil 时写入；指向空串表示「清空邮箱」。
-	// 不唯一、不校验格式 —— 目前只是备注字段。
+	// Email 邮箱。指针非 nil 时写入；指向空串表示「清空邮箱」。不唯一、不校验格式。
 	Email *string
 }
 
-// LoginLimiter 登录频控抽象。
-// clientIP 是调用方 IP —— 限频按「用户名 + IP」两个维度分桶。
+// LoginLimiter 登录频控抽象。clientIP 是调用方 IP —— 限频按「用户名 + IP」两个维度分桶。
 type LoginLimiter interface {
 	// Allow 在 Login 入口调用，命中锁定返回 ErrUserLoginLocked。
-	// username 是用户名，clientIP 是调用方 IP。
+	// username 用户名；clientIP 调用方 IP。
 	Allow(ctx context.Context, username, clientIP string) error
 	// OnSuccess 凭据校验通过后清掉失败计数。
 	OnSuccess(ctx context.Context, username, clientIP string)
@@ -220,18 +214,14 @@ type LoginLimiter interface {
 
 // RegisterLimiter 注册频控抽象。
 //
-// 与 LoginLimiter 分开是因为维度不同：注册按「IP」限，不按用户名 ——
-// 用户名可以随便编，按用户名限挡不住批量注册。
+// 与 LoginLimiter 分开是因为维度不同：注册按「IP」限，不按用户名 —— 用户名可以随便编，按用户名限挡不住批量注册。
 type RegisterLimiter interface {
-	// Allow 在 Register 入口调用，超配额返回 ErrUserRateLimited。
-	// clientIP 是调用方 IP。
+	// Allow 在 Register 入口调用，超配额返回 ErrUserRateLimited。clientIP 调用方 IP。
 	Allow(ctx context.Context, clientIP string) error
-	// AllowCheck 在 CheckUsernameAvailable 入口调用，超配额返回 ErrUserRateLimited。
-	// clientIP 是调用方 IP。
+	// AllowCheck 在 CheckUsernameAvailable 入口调用，超配额返回 ErrUserRateLimited。clientIP 调用方 IP。
 	//
-	// **跟 Allow 分开是必须的**：注册页「输入防抖 + 失焦」会连发好几次校验，
-	// 跟注册共用一个桶的话，用户还没提交注册就被自己的校验请求耗光配额，
-	// 最后注册本身被 429 拒掉。两个桶的容量/速率可以分别配。
+	// 跟 Allow 分开是必须的：注册页「输入防抖 + 失焦」会连发好几次校验，跟注册共用一个桶的话，
+	// 用户还没提交注册就被自己的校验请求耗光配额，最后注册本身被 429 拒掉。两个桶的容量/速率可以分别配。
 	AllowCheck(ctx context.Context, clientIP string) error
 }
 
@@ -243,15 +233,13 @@ type Locker interface {
 	Acquire(ctx context.Context, key string, ttl time.Duration) (Release, error)
 }
 
-// ErrLockBusy 锁被他人持有。biz 折叠为 ErrUserAlreadyExists (Register) /
-// ErrUserLoginLocked (Login)，不向客户端暴露锁的存在。
+// ErrLockBusy 锁被他人持有。biz 折叠为 ErrUserAlreadyExists (Register) / ErrUserLoginLocked (Login)，不向客户端暴露锁的存在。
 var ErrLockBusy = kratoserrors.Conflict(
 	v1.ErrorReason_USER_ALREADY_EXISTS.String(),
 	"request is being processed, retry later",
 )
 
-// TokenStore token 状态。Redis 不可用时降级：Blacklist / SaveRefresh 失败仅 warn，
-// ConsumeRefresh 失败则拒绝 refresh。
+// TokenStore token 状态。Redis 不可用时降级：Blacklist / SaveRefresh 失败仅 warn，ConsumeRefresh 失败则拒绝 refresh。
 type TokenStore interface {
 	Blacklist(ctx context.Context, jti string, ttl time.Duration) error
 	IsBlacklisted(ctx context.Context, jti string) (bool, error)
@@ -270,13 +258,13 @@ type LoginResult struct {
 
 // UserCache 用户读缓存抽象。Get 返回的 *User 必须不含 PasswordHash（data 反序列化时清空）。
 type UserCache interface {
-	// Get 命中返 (user, ver, nil)；未命中 (nil, 0, nil)。Redis 错返 (nil, 0, err)。
+	// Get 命中返 (user, ver, nil)；未命中 (nil, 0, nil)。Redis 错返 (nil, 0, err)。id 用户 ID。
 	Get(ctx context.Context, id string) (*User, int64, error)
-	// Set 写回缓存。
+	// Set 写回缓存。u 用户资料；ver 版本号。
 	Set(ctx context.Context, u *User, ver int64) error
-	// Invalidate 自增 verKey，让旧缓存值被识别为 stale。返回新 ver。
+	// Invalidate 自增 verKey，让旧缓存值被识别为 stale。id 用户 ID；返回新 ver。
 	Invalidate(ctx context.Context, id string) (int64, error)
-	// Version 读当前版本号。
+	// Version 读当前版本号。id 用户 ID。
 	Version(ctx context.Context, id string) (int64, error)
 }
 
@@ -296,7 +284,7 @@ type UserUsecase struct {
 	avatarMaxSize int64       // 头像最大字节数，0 表示不限
 }
 
-// NewUserUsecase 构造用户用例
+// NewUserUsecase 构造用户用例。
 // repo 仓储实现
 // auth 鉴权配置，为 nil 时关闭登录
 // lim 登录限频器，为 nil 时关闭登录限频
@@ -323,10 +311,11 @@ func NewUserUsecase(repo UserRepo, auth *conf.Auth, lim LoginLimiter, regLim Reg
 // Register 注册用户并返回新用户 ID。
 // username 用户名
 // password 明文密码
-// nickname 是昵称（可空，留空时回退成 username）
-// phone 是手机号（可空，留空表示不填）。非空时全局唯一，被占用返 ErrUserPhoneTaken。
-// email 是邮箱（可空，留空表示不填）。不唯一、不校验格式。
-// clientIP 调用方 IP，用于注册限频。
+// nickname 昵称，可空，留空时回退成 username
+// phone 手机号，可空；非空时全局唯一，被占用返 ErrUserPhoneTaken
+// email 邮箱，可空；不唯一、不校验格式
+// clientIP 调用方 IP，用于注册限频
+//
 // username trim 后原样存储（大小写区分）。
 func (uc *UserUsecase) Register(ctx context.Context, username, password, nickname, phone, email, clientIP string) (string, error) {
 	username = strings.TrimSpace(username)
@@ -340,10 +329,7 @@ func (uc *UserUsecase) Register(ctx context.Context, username, password, nicknam
 		return "", err
 	}
 	// nickname 留空回退 username —— proto 的 RegisterRequest.nickname 写明了这条。
-	//
-	// 不兜底的话：注册表单只填用户名和密码时，昵称是空串，
-	// 会话成员列表里就显示成「未知用户」——
-	// 看着像跨服务取资料失败，其实是注册时压根没落上昵称。
+	// 不兜底的话：注册表单只填用户名和密码时，会话成员列表里就显示成「未知用户」。
 	if nickname == "" {
 		nickname = username
 	}
@@ -353,19 +339,11 @@ func (uc *UserUsecase) Register(ctx context.Context, username, password, nicknam
 	if err := validatePhone(phone); err != nil {
 		return "", err
 	}
-	// 用户名**原样存储，不转小写** —— 大小写是区分的，
-	// Alice 和 alice 是两个不同的账号。
-	//
-	// 数据库列的 collation 是 utf8mb4_bin（二进制），本身大小写敏感，
-	// 唯一索引也就按原样仲裁 —— 这里不能转小写，转了就前功尽弃。
+	// 用户名原样存储，不转小写 —— 大小写是区分的，Alice 和 alice 是两个不同的账号。
+	// 数据库列的 collation 是 utf8mb4_bin（二进制），本身大小写敏感，唯一索引也就按原样仲裁。
 
-	// 注册限频放在参数校验之后、取锁之前。
-	//
-	// 位置很讲究：
-	//   - 参数非法不该消耗配额 —— 恶意空请求会把正常用户的额度耗光，
-	//     所以先校验参数再限频。
-	//   - 限频在取锁之前 —— 限频是 Redis 往返，比内存锁慢，
-	//     但它挡的是「一个 IP 狂注册」这种量级，取锁那点开销无所谓。
+	// 注册限频放在参数校验之后、取锁之前：参数非法不该消耗配额（恶意空请求会把正常用户的额度耗光）；
+	// 限频比内存锁慢，但它挡的是「一个 IP 狂注册」这种量级，取锁那点开销无所谓。
 	if uc.regLim != nil {
 		if err := uc.regLim.Allow(ctx, clientIP); err != nil {
 			return "", err
@@ -386,8 +364,7 @@ func (uc *UserUsecase) Register(ctx context.Context, username, password, nicknam
 	} else if err != nil && !errors.Is(err, ErrUserNotFound) {
 		return "", err
 	}
-	// 手机号占用检查。并发下可能双双通过 —— 靠数据库唯一索引最终仲裁
-	// （data 层把唯一索引冲突翻译成 ErrUserPhoneTaken）。
+	// 手机号占用检查。并发下可能双双通过 —— 靠数据库唯一索引最终仲裁（data 层把唯一索引冲突翻译成 ErrUserPhoneTaken）。
 	if phone != "" {
 		if existing, err := uc.repo.FindByPhone(ctx, phone); err == nil && existing != nil {
 			return "", ErrUserPhoneTaken
@@ -411,9 +388,11 @@ func (uc *UserUsecase) acquireRegisterLock(ctx context.Context, username string)
 	return uc.locker.Acquire(ctx, "register:lock:"+username, 5*time.Second)
 }
 
-// Login 校验凭据，签发 access + refresh 并落 TokenStore。username 是用户名，
+// Login 校验凭据，签发 access + refresh 并落 TokenStore。
+// username 用户名
 // password 明文密码
-// clientIP 调用方 IP。返回 token 对与用户 ID
+// clientIP 调用方 IP
+// 返回 token 对与用户 ID。
 func (uc *UserUsecase) Login(ctx context.Context, username, password, clientIP string) (*LoginResult, string, error) {
 	if uc.tokenFn == nil {
 		return nil, "", ErrUserBadCredentials
@@ -426,8 +405,7 @@ func (uc *UserUsecase) Login(ctx context.Context, username, password, clientIP s
 	if password == "" {
 		return nil, "", ErrUserInvalidArgument
 	}
-	// 用户名原样查（不转小写）—— 跟 Register 的存储方式一致，
-	// 大小写是区分的，Alice 和 alice 是两个账号。
+	// 用户名原样查（不转小写）—— 跟 Register 的存储方式一致。
 
 	if uc.lim != nil {
 		if err := uc.lim.Allow(ctx, username, clientIP); err != nil {
@@ -456,8 +434,7 @@ func (uc *UserUsecase) Login(ctx context.Context, username, password, clientIP s
 		uc.notifyFailure(ctx, username, clientIP)
 		return nil, "", ErrUserBadCredentials
 	}
-	// 禁用校验放在密码比对之后：否则错误密码会撞出 USER_BANNED，
-	// 等于对外暴露"这个账号存在但被禁"
+	// 禁用校验放在密码比对之后：否则错误密码会撞出 USER_BANNED，等于对外暴露「这个账号存在但被禁」。
 	if u.IsBanned() {
 		return nil, "", ErrUserBanned
 	}
@@ -521,8 +498,7 @@ func (uc *UserUsecase) Refresh(ctx context.Context, refreshToken string) (*Login
 	if err != nil {
 		return nil, err
 	}
-	// 禁用校验放在 ConsumeRefresh 之前：被禁用户的 refresh 不被消费，
-	// 否则一旦解禁还能继续用
+	// 禁用校验放在 ConsumeRefresh 之前：被禁用户的 refresh 不被消费，否则一旦解禁还能继续用。
 	u, err := uc.repo.FindByID(ctx, uid)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
@@ -561,7 +537,7 @@ func (uc *UserUsecase) Refresh(ctx context.Context, refreshToken string) (*Login
 // Logout 把当前会话的 token 作废：access 进黑名单 + refresh 删除。
 // accessJTI access token 的 JTI
 // refreshJTI refresh token 的 JTI
-// accessExp access token 的过期时间；均 warn 不返错
+// accessExp access token 的过期时间；均 warn 不返错。
 func (uc *UserUsecase) Logout(ctx context.Context, accessJTI, refreshJTI string, accessExp time.Time) error {
 	if uc.store == nil {
 		return nil
@@ -584,7 +560,7 @@ func (uc *UserUsecase) Logout(ctx context.Context, accessJTI, refreshJTI string,
 }
 
 // parseRefresh 解析校验 refresh token，返回 JTI 与用户 ID。
-// raw 是 token 原文
+// raw token 原文
 // 失败一律折叠 ErrRefreshInvalid，不区分原因避免暴露服务端行为。
 func (uc *UserUsecase) parseRefresh(raw string) (jti string, uid string, err error) {
 	uid, jti, _, err = uc.verify(raw, tokenTypeRefresh)
@@ -594,14 +570,13 @@ func (uc *UserUsecase) parseRefresh(raw string) (jti string, uid string, err err
 	return jti, uid, nil
 }
 
-// GetUser 按 ID 读用户资料，id 是用户 ID。cache-aside：命中且版本一致直返，否则读 DB 并回写。
+// GetUser 按 ID 读用户资料。id 用户 ID。cache-aside：命中且版本一致直返，否则读 DB 并回写。
 func (uc *UserUsecase) GetUser(ctx context.Context, id string) (*User, error) {
 	if id == "" {
 		return nil, ErrUserInvalidArgument
 	}
 
-	// 版本号要在读 DB 之前取 —— 否则可能把旧 DB 数据配上新版本号写回缓存，
-	// 这份陈旧数据从此看起来是新鲜的。
+	// 版本号要在读 DB 之前取 —— 否则可能把旧 DB 数据配上新版本号写回缓存，这份陈旧数据从此看起来是新鲜的。
 	var ver int64
 	if uc.cache != nil {
 		cached, cachedVer, err := uc.cache.Get(ctx, id)
@@ -637,6 +612,7 @@ func (uc *UserUsecase) GetUser(ctx context.Context, id string) (*User, error) {
 // id 用户 ID
 // nickname 昵称
 // avatar 头像地址
+//
 // 两者都必非空；partial update 走 UpdateUserFields。
 func (uc *UserUsecase) UpdateUser(ctx context.Context, id string, nickname, avatar string) (*User, error) {
 	if id == "" {
@@ -675,8 +651,8 @@ func (uc *UserUsecase) UpdateUser(ctx context.Context, id string, nickname, avat
 // UpdateUserFields 字段粒度更新。
 // id 用户 ID
 // fields 待改字段集合
-// 至少一个字段被设置；nickname / avatar 非 nil 时不能为空字符串。
-// phone / email 例外：空串表示「清空」。
+//
+// 至少一个字段被设置；nickname / avatar 非 nil 时不能为空字符串。phone / email 例外：空串表示「清空」。
 func (uc *UserUsecase) UpdateUserFields(ctx context.Context, id string, fields UserUpdateFields) (*User, error) {
 	if id == "" {
 		return nil, ErrUserInvalidArgument
@@ -696,8 +672,7 @@ func (uc *UserUsecase) UpdateUserFields(ctx context.Context, id string, fields U
 		if v == "" {
 			return nil, ErrUserInvalidArgument
 		}
-		// 配了对象存储就校验地址 —— host / 前缀 / 后缀白名单 + 对象真实存在。
-		// 没配就只留长度校验（历史行为）。
+		// 配了对象存储就校验地址 —— host / 前缀 / 后缀白名单 + 对象真实存在；没配就只留长度校验。
 		if uc.oss != nil {
 			clean, err := uc.ValidateAvatarURL(ctx, id, v)
 			if err != nil {
@@ -710,15 +685,13 @@ func (uc *UserUsecase) UpdateUserFields(ctx context.Context, id string, fields U
 	if err := validateProfile(derefOrEmpty(fields.Nickname), derefOrEmpty(fields.Avatar)); err != nil {
 		return nil, err
 	}
-	// 手机号：空串表示「清空」，所以不能像 nickname 那样把空串判为非法。
-	// 非空时才校验格式。
+	// 手机号：空串表示「清空」，所以不能像 nickname 那样把空串判为非法。非空时才校验格式。
 	if fields.Phone != nil {
 		v := strings.TrimSpace(*fields.Phone)
 		if err := validatePhone(v); err != nil {
 			return nil, err
 		}
-		// 占用检查 —— 改自己的号不能撞上别人的。
-		// 撞唯一索引的最终仲裁在 data 层。
+		// 占用检查 —— 改自己的号不能撞上别人的。撞唯一索引的最终仲裁在 data 层。
 		if v != "" {
 			if existing, err := uc.repo.FindByPhone(ctx, v); err == nil && existing != nil && existing.ID != id {
 				return nil, ErrUserPhoneTaken
@@ -728,8 +701,7 @@ func (uc *UserUsecase) UpdateUserFields(ctx context.Context, id string, fields U
 		}
 		fields.Phone = &v
 	}
-	// 邮箱：空串表示「清空」，语义跟手机号一样。不用查库占位 —— 邮箱不唯一。
-	// 也不校验格式：等真正接「验证码改密」时再加。
+	// 邮箱：空串表示「清空」，语义跟手机号一样。不用查库占位 —— 邮箱不唯一，也不校验格式。
 	if fields.Email != nil {
 		v := strings.TrimSpace(*fields.Email)
 		fields.Email = &v
@@ -752,6 +724,7 @@ func (uc *UserUsecase) UpdateUserFields(ctx context.Context, id string, fields U
 // GetUserByID 读指定用户的资料。
 // viewerID 调用者 ID
 // targetID 被查用户 ID
+//
 // 他人 + 不可见折叠 NOT_FOUND；他人 + 可见清空 Email / Phone。
 func (uc *UserUsecase) GetUserByID(ctx context.Context, viewerID, targetID string) (*User, error) {
 	if viewerID == "" || targetID == "" {
@@ -778,9 +751,9 @@ func (uc *UserUsecase) GetUserByID(ctx context.Context, viewerID, targetID strin
 // GetUserByUsername 按用户名精确查公开资料。
 // username 用户名
 //
-// 跟 GetUserByID 的区别：**不做「对陌生人可见」判定**。
-// 好友申请本来就允许陌生人互相发起，对方关了可见性就查不到人的话，
-// 加好友这条路直接堵死。Email / Phone 一律清空 —— 查到的永远是「别人」。
+// 跟 GetUserByID 的区别：不「对陌生人可见」判定。
+// 好友申请本来就允许陌生人互相发起，对方关了可见性就查不到人的话，加好友这条路直接堵死。
+// Email / Phone 一律清空 —— 查到的永远是「别人」。
 func (uc *UserUsecase) GetUserByUsername(ctx context.Context, username string) (*User, error) {
 	username = strings.TrimSpace(username)
 	if username == "" {
@@ -802,25 +775,18 @@ func (uc *UserUsecase) GetUserByUsername(ctx context.Context, username string) (
 }
 
 // CheckUsernameAvailable 查用户名是否可注册。返回 true 表示没人占用。
-//
-// username 是待查的用户名。
+// username 待查的用户名；clientIP 调用方 IP，用于限频。
 //
 // 语义跟 GetUserByUsername 相反：那个是「找这个人」，这个是「这个名字能不能用」。
 // 查不到人不是错误 —— 返回 available=true 即可。
-//
-// 限频复用注册桶（regLim）：这个端点公开可达（注册时还没登录），
-// 不限频就是一条绕过注册限频的批量枚举通道。
 func (uc *UserUsecase) CheckUsernameAvailable(ctx context.Context, username, clientIP string) (bool, error) {
 	username = strings.TrimSpace(username)
 	if err := validateUsername(username); err != nil {
 		return false, err
 	}
 
-	// 限频放在参数校验之后 —— 参数非法不该消耗配额，
-	// 否则恶意空请求能把正常用户的额度耗光。跟 Register 同一位置逻辑。
-	//
-	// 用独立的桶（AllowCheck）而不是注册桶：注册页会连发好几次校验，
-	// 共用一个桶的话用户还没提交注册就被自己的校验请求限流了。
+	// 限频放在参数校验之后 —— 参数非法不该消耗配额，否则恶意空请求能把正常用户的额度耗光。
+	// 用独立的桶（AllowCheck）而不是注册桶：注册页会连发好几次校验，共用一个桶的话用户还没提交注册就被自己的校验请求限流了。
 	if uc.regLim != nil {
 		if err := uc.regLim.AllowCheck(ctx, clientIP); err != nil {
 			return false, err
@@ -842,8 +808,8 @@ func (uc *UserUsecase) CheckUsernameAvailable(ctx context.Context, username, cli
 // GetUserByPhone 按手机号精确查公开资料。
 // phone 手机号
 //
-// 跟 GetUserByUsername 语义一致：不做「对陌生人可见」判定，
-// 手机号全局唯一所以最多一个结果。Email / Phone 一律清空 —— 查到的永远是「别人」。
+// 跟 GetUserByUsername 语义一致：不做「对陌生人可见」判定，手机号全局唯一所以最多一个结果。
+// Email / Phone 一律清空 —— 查到的永远是「别人」。
 func (uc *UserUsecase) GetUserByPhone(ctx context.Context, phone string) (*User, error) {
 	phone = strings.TrimSpace(phone)
 	if phone == "" {
@@ -866,6 +832,7 @@ func (uc *UserUsecase) GetUserByPhone(ctx context.Context, phone string) (*User,
 // GetUsersByIDs 批量按 ID 查公开资料。
 // viewerID 调用者 ID
 // ids 待查用户 ID 列表
+//
 // 上限 200，不存在 / 不可见静默剔除。
 func (uc *UserUsecase) GetUsersByIDs(ctx context.Context, viewerID string, ids []string) ([]*User, error) {
 	if viewerID == "" {
@@ -896,7 +863,7 @@ func (uc *UserUsecase) GetUsersByIDs(ctx context.Context, viewerID string, ids [
 			u.Email = ""
 			u.Phone = ""
 		}
-		// 复制避免 caller 改 u 时污染 cache
+		// 复制避免 caller 改 u 时污染 cache。
 		c := *u
 		out = append(out, &c)
 	}
@@ -904,7 +871,7 @@ func (uc *UserUsecase) GetUsersByIDs(ctx context.Context, viewerID string, ids [
 }
 
 // GetFriendProfiles 批量拉「好友可见」的公开资料，供 friend 服务补全好友列表。
-// ids 是待查用户 ID 列表；跳过 is_visible_to_stranger 判定，仅限服务间调用。
+// ids 待查用户 ID 列表；跳过 is_visible_to_stranger 判定，仅限服务间调用。
 func (uc *UserUsecase) GetFriendProfiles(ctx context.Context, ids []string) ([]*User, error) {
 	if len(ids) == 0 {
 		return []*User{}, nil
@@ -934,14 +901,14 @@ func (uc *UserUsecase) GetFriendProfiles(ctx context.Context, ids []string) ([]*
 	return out, nil
 }
 
-// GetConversationMemberProfiles 批量拉「会话成员可见」的公开资料，供 conversation
-// 服务补全会话成员列表。ids 是待查用户 ID 列表；跳过可见性判定。
+// GetConversationMemberProfiles 批量拉「会话成员可见」的公开资料，供 conversation 服务补全会话成员列表。
+// ids 待查用户 ID 列表；跳过可见性判定。
 func (uc *UserUsecase) GetConversationMemberProfiles(ctx context.Context, ids []string) ([]*User, error) {
 	return uc.GetFriendProfiles(ctx, ids)
 }
 
 // loadUsersByIDs cache-aside 批量按 ID 读用户，忽略可见性判定。
-// ids 是待查用户 ID 列表；返回 map[id]*User，不存在的 id 不在结果中。
+// ids 待查用户 ID 列表；返回 map[id]*User，不存在的 id 不在结果中。
 func (uc *UserUsecase) loadUsersByIDs(ctx context.Context, ids []string) (map[string]*User, error) {
 	type hit struct {
 		u         *User
@@ -1019,7 +986,9 @@ const maxBatchIDs = 200
 // newPassword 新明文密码
 // accessJTI 当前会话的 access token 标识
 // refreshJTI 当前会话的 refresh token 标识
-// accessExp access token 的过期时间；旧密码错 / 用户不存在折叠 ErrUserBadCredentials。
+// accessExp access token 的过期时间
+//
+// 旧密码错 / 用户不存在折叠 ErrUserBadCredentials。
 func (uc *UserUsecase) ChangePassword(ctx context.Context, uid string, oldPassword, newPassword, accessJTI, refreshJTI string, accessExp time.Time) error {
 	if uid == "" {
 		return ErrUserInvalidArgument
@@ -1056,7 +1025,7 @@ func (uc *UserUsecase) ChangePassword(ctx context.Context, uid string, oldPasswo
 		return err
 	}
 
-	// 强制登出：复用 Logout 路径，任意字段为空时跳过
+	// 强制登出：复用 Logout 路径，任意字段为空时跳过。
 	if accessJTI != "" || refreshJTI != "" {
 		_ = uc.Logout(ctx, accessJTI, refreshJTI, accessExp)
 	}
@@ -1065,8 +1034,7 @@ func (uc *UserUsecase) ChangePassword(ctx context.Context, uid string, oldPasswo
 	return nil
 }
 
-// signAccess 签发 access token。uid 是用户 ID，返回 token 串、JTI、过期时间；
-// 默认 15m，access_ttl 未设置回退 token_ttl。
+// signAccess 签发 access token。uid 用户 ID；返回 token 串、JTI、过期时间。默认 15m，access_ttl 未设置回退 token_ttl。
 func (uc *UserUsecase) signAccess(uid string) (string, string, time.Time, error) {
 	ttl, issuer := uc.tokenConfig()
 	if d := uc.auth.GetAccessTtl(); d != nil && d.AsDuration() > 0 {
@@ -1075,7 +1043,7 @@ func (uc *UserUsecase) signAccess(uid string) (string, string, time.Time, error)
 	return uc.sign(uid, tokenTypeAccess, ttl, issuer)
 }
 
-// signRefresh 签发 refresh token。uid 是用户 ID，返回 token 串、JTI、过期时间；默认 7d。
+// signRefresh 签发 refresh token。uid 用户 ID；返回 token 串、JTI、过期时间。默认 7d。
 func (uc *UserUsecase) signRefresh(uid string) (string, string, time.Time, error) {
 	ttl, issuer := uc.tokenConfig()
 	ttl = 7 * 24 * time.Hour
@@ -1085,7 +1053,7 @@ func (uc *UserUsecase) signRefresh(uid string) (string, string, time.Time, error
 	return uc.sign(uid, tokenTypeRefresh, ttl, issuer)
 }
 
-// tokenConfig 抽出 token_ttl fallback + issuer 默认值的统一逻辑，返回 TTL 与签发者。
+// tokenConfig 抽出 token_ttl fallback + issuer 默认值，返回 TTL 与签发者。
 func (uc *UserUsecase) tokenConfig() (time.Duration, string) {
 	ttl := time.Hour
 	if d := uc.auth.GetTokenTtl(); d != nil && d.AsDuration() > 0 {
@@ -1103,6 +1071,7 @@ func (uc *UserUsecase) tokenConfig() (time.Duration, string) {
 // typ token 类型
 // ttl 有效期
 // issuer 签发者
+//
 // 返回 token 串、JTI、过期时间。
 func (uc *UserUsecase) sign(uid string, typ string, ttl time.Duration, issuer string) (string, string, time.Time, error) {
 	if uc.tokenFn == nil {
@@ -1122,7 +1091,7 @@ func (uc *UserUsecase) sign(uid string, typ string, ttl time.Duration, issuer st
 	return tok, jti, exp, nil
 }
 
-// signToken 签发 access token 并只返回 token 串。uid 是用户 ID。
+// signToken 签发 access token 并只返回 token 串。uid 用户 ID。
 //
 //nolint:unused
 func (uc *UserUsecase) signToken(uid string) (string, error) {
@@ -1133,6 +1102,7 @@ func (uc *UserUsecase) signToken(uid string) (string, error) {
 // verify 解析校验 token。
 // raw token 串
 // expectedType 期望的 token 类型
+//
 // 返回用户 ID、JTI、过期时间。校验 iss / typ / exp，失败原因不暴露给 caller。
 func (uc *UserUsecase) verify(raw, expectedType string) (string, string, time.Time, error) {
 	_, issuer := uc.tokenConfig()
@@ -1180,7 +1150,7 @@ func (uc *UserUsecase) verify(raw, expectedType string) (string, string, time.Ti
 }
 
 // toUID 从 JWT claim 取出 uid（UUIDv7 字符串）。
-// v 是 claim 原始值。
+// v claim 原始值。
 func toUID(v any) (string, error) {
 	s, ok := v.(string)
 	if !ok || s == "" {

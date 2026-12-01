@@ -9,17 +9,14 @@
 //  2. 客户端直接 POST multipart/form-data 到 OSS，服务端不碰文件字节
 //  3. 客户端把 OSS 的公开地址提交给业务接口落库
 //
-// 用 PostObject 而不是预签名 PUT，是因为**大小上限能不能被服务端强制**：
+// 用 PostObject 而不是预签名 PUT，是因为大小上限只能被服务端强制：PostObject 的
+// policy 能带 content-length-range，OSS 在收数据前就拒掉超限请求（EntityTooLarge），
+// 文件不会落盘；预签名 PUT 的签名只覆盖 canonical request，表达不了长度上限，
+// 只能事后查大小，那时文件已经落盘了。
 //
-//   - 预签名 PUT 的签名只覆盖 canonical request，表达不了「文件最大 N 字节」。
-//     OSS 收到多大就收多大，只能事后查大小 —— 那时文件已经落盘了。
-//   - PostObject 的 policy 能带 content-length-range，OSS **在收数据前**就拒掉
-//     超限请求（EntityTooLarge），文件不会落盘。
-//
-// 阿里云官方没有 bucket 级的「限制单文件大小」功能 —— policy 是唯一的强制点。
-//
-// 上限仍然有后手：提交头像地址时 CheckObject 查真实大小，超限直接拒。
-// 这道关防的是「有人绕过 policy，手工构造 URL 指到别处的超大文件」。
+// policy 是唯一的服务端强制点 —— 阿里云没有 bucket 级的「限制单文件大小」功能。
+// 上限仍有后手：提交头像地址时 CheckObject 查真实大小，超限直接拒，
+// 防的是「有人绕过 policy，手工构造 URL 指到别处的超大文件」。
 package oss
 
 import (
@@ -54,8 +51,7 @@ const (
 	DefaultPolicyExpiration = 3600 // 秒
 	// DefaultSTSCacheTTL 本地 STS 凭证缓存时长。
 	//
-	// 必须小于 DefaultSTSSessionDuration —— 缓存的凭证被浏览器用的时候
-	// 还得没过期。
+	// 必须小于 DefaultSTSSessionDuration —— 缓存的凭证被浏览器用的时候还得没过期。
 	DefaultSTSCacheTTL = 1800 // 秒
 )
 
@@ -116,8 +112,8 @@ func (c Config) uploadHost() string {
 	return "https://" + c.Bucket + "." + c.Endpoint
 }
 
-// URL 拼公开访问地址。key 为空时返空串。
-// 入参可以是裸 key，也可以是完整 URL —— 完整 URL 会先抽出 key 再拼。
+// URL 拼公开访问地址。
+// fileKey 对象键，可为裸 key 或完整 URL（完整 URL 会先抽出 key）；为空返空串。
 func (c Config) URL(fileKey string) string {
 	if fileKey == "" {
 		return ""

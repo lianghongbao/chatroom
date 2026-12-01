@@ -24,26 +24,27 @@ func NewReadReceiptRepo(d *Data) biz.ReadReceiptRepo {
 }
 
 // MarkRead 记录「某成员读到了某条消息」。
-//
+// ctx 上下文
 // conversationID 会话 id
 // upToMessageID 读到哪条为止（含）
 // userID 读的人 uid
 // at 读的时间
+// 返回 (新增的回执条数, 错误)。重复标记同一锚点返 0。
 //
-// 回执要覆盖 (1, upToMessageID] 区间的**所有**消息，不只是那一条 ——
+// 回执要覆盖 (1, upToMessageID] 区间的所有消息，不只是那一条 ——
 // 「读到了第 50 条」意味着第 1 到第 50 条都读过了。
 //
-// 但这个服务**不知道**消息表长什么样（跨服务），所以拿不到区间内的消息 id。
+// 但这个服务不知道消息表长什么样（跨服务），所以拿不到区间内的消息 id。
 // 解法：conversation 服务只记「读到了哪条」这一个锚点，展开成逐条记录是
 // message 服务的事 —— 它拉消息列表时能自己算出区间。
 //
-// 这里存的是**锚点行**：一条 (conversation_id, upToMessageID, user_id) 的记录。
+// 这里存的是锚点行：一条 (conversation_id, upToMessageID, user_id) 的记录。
 // ListReadMessageIDs 据此反推「这个成员读过的消息 id 区间」。
 func (r *readReceiptRepo) MarkRead(ctx context.Context, conversationID, upToMessageID uint64, userID string, at time.Time) (uint32, error) {
 	// 已存在同样的锚点就不重复写。
 	//
 	// 用「查了再插」而不是「插了看报错」—— 后者要处理唯一索引冲突异常，
-	// 而这里冲突是**正常情况**（重复标记已读），不该走错误路径。
+	// 而这里冲突是正常情况（重复标记已读），不该走错误路径。
 	exists, err := r.data.db.ReadReceipt.Query().
 		Where(
 			readreceipt.ConversationIDEQ(conversationID),
@@ -75,8 +76,10 @@ func (r *readReceiptRepo) MarkRead(ctx context.Context, conversationID, upToMess
 }
 
 // ListReceipts 列读了某条消息的成员，按读的时间正序。
+// ctx 上下文
 // conversationID 会话 id
 // messageID 消息 id
+// 返回 (回执列表, 错误)。
 func (r *readReceiptRepo) ListReceipts(ctx context.Context, conversationID, messageID uint64) ([]biz.ReadReceipt, error) {
 	pos, err := r.data.db.ReadReceipt.Query().
 		Where(
@@ -101,14 +104,16 @@ func (r *readReceiptRepo) ListReceipts(ctx context.Context, conversationID, mess
 }
 
 // ListReadMessageIDs 列某成员在某会话里读过的消息 id，升序。
+// ctx 上下文
 // conversationID 会话 id
 // userID 用户 id
+// 返回 (消息 id 列表, 错误)。
 //
-// 这里存的是**锚点**（"读到了第 N 条"），所以要反推成区间：
+// 这里存的是锚点（"读到了第 N 条"），所以要反推成区间：
 // 读了第 50 条 = 第 1 到第 50 条都读过。
 //
-// 反推规则：同一个成员在同一会话里可能有多个锚点（比如先读到 30，
-// 后又读到 50），取**最大的那个**锚点 —— 它覆盖了所有较小的锚点。
+// 反推规则：同一个成员在同一会话里可能有多个锚点（比如先读到 30，后又读到 50），
+// 取最大的那个锚点 —— 它覆盖了所有较小的锚点。
 func (r *readReceiptRepo) ListReadMessageIDs(ctx context.Context, conversationID uint64, userID string) ([]uint64, error) {
 	pos, err := r.data.db.ReadReceipt.Query().
 		Where(

@@ -8,19 +8,17 @@ import (
 // 表情消息的正文约束。
 //
 // 表情是「一个图形」，不是一个字符串 —— 消息列表里「类型是表情、
-// 内容是一整段话」的记录没法渲染。所以表情消息的正文必须收敛到
-// 「一个图形」。
+// 内容是一整段话」的记录没法渲染。所以表情消息的正文必须收敛到「一个图形」。
 const (
 	// maxEmojiRunes 表情正文允许的最大码位数。
 	//
-	// 单码位表情（😀）是 1；带变体选择符的（❤️）是 2；带 ZWJ 的家庭
-	// 组合表情（👨‍👩‍👧‍👦）是 7。留 16 的余量覆盖长的 ZWJ 序列
-	// （👩‍❤️‍💋‍👨 是 8）和旗帜序列。
+	// 单码位表情（😀）是 1；带变体选择符的（❤️ = U+2764 U+FE0F）是 2；
+	// 带 ZWJ 的家庭组合表情（👨‍👩‍👧‍👦 = 7 个码位）是 7。
+	// 留 16 的余量覆盖长的 ZWJ 序列（👩‍❤️‍💋‍👨 = 8）和旗帜序列。
 	maxEmojiRunes = 16
 )
 
-// 表情序列里的修饰码位 —— 它们不构成独立的字形，
-// 是依附在主字形上的「变体」。
+// 表情序列里的修饰码位 —— 它们不构成独立的字形，是依附在主字形上的「变体」。
 const (
 	// emojiZWJ 零宽连接符（U+200D）—— 把多个码位连成一个字形。
 	emojiZWJ = '‍'
@@ -40,7 +38,7 @@ const (
 // 放行的形状：
 //   - 单个 Unicode 码位（😀）
 //   - 符号 + 变体选择符（❤️ = U+2764 U+FE0F）
-//   - 修饰符（肤色 👍🏻 = U+1F44D U+1F3FB）
+//   - 肤色修饰符（👍🏻 = U+1F44D U+1F3FB）
 //   - ZWJ 组合序列（👨‍👩‍👧）
 //   - 国旗序列（🇨🇳 / 🏴󠁧󠁢󠁥󠁮󠁧󠁿）
 //   - 键帽序列（1️⃣ = U+0031 U+FE0F U+20E3）
@@ -53,10 +51,9 @@ const (
 //  2. 字形数要恰好是 1 —— 多个表情拼一起不是一个表情。
 //     ZWJ / 肤色 / 变体选择符这些修饰码位不另计字形。
 //
-// 刻意不校验「是不是真 emoji」：完整判断要维护 Unicode emoji 码表
-// （几千个码位，还要跟版本走），收益不大 —— 客户端是自己写的，
-// 表情面板里选什么就是什么。真正要防的是「拿表情类型夹带任意文本」，
-// 区段判断加字形数两条就够。
+// 刻意不校验「是不是真 emoji」：完整判断要维护 Unicode emoji 码表，
+// 收益不大 —— 客户端是自己写的，表情面板里选什么就是什么。
+// 真正要防的是「拿表情类型夹带任意文本」，区段判断加字形数两条就够。
 func isEmojiContent(content string) bool {
 	if content == "" {
 		return false
@@ -75,27 +72,22 @@ func isEmojiContent(content string) bool {
 	// 第一步：逐个码位分类。
 	runes := []rune(content)
 	glyphs := 0
-	// pending 表示「上一个码位是连接符」—— 下一个字形要跟上一个并进
-	// 同一个字形，不另起一个。
+	// pending 表示「上一个码位是连接符」—— 下一个字形要跟上一个并进同一个字形。
 	pending := false
 	// regionalPending 表示「上一个码位是区域指示符」—— 下一个区域指示符
 	// 要跟上一个配成一个国旗。
 	regionalPending := false
-	// keycap 表示「后面跟着键帽收尾码位」—— 当前字形是键帽序列的底座。
 	// sawKeycap 表示整串里出现过键帽收尾码位。
 	sawKeycap := false
 
 	for i, r := range runes {
 		switch {
 		case r == emojiZWJ:
-			// 连接符：把前后两个码位连成一个字形。
 			pending = true
 			continue
 		case r == emojiVariationSelector:
-			// 修饰码位：依附在主字形上，不另计。
 			continue
 		case r == emojiKeycap:
-			// 键帽收尾码位 —— 依附在底座字符上。
 			sawKeycap = true
 			continue
 		case r >= emojiTagStart && r <= emojiTagEnd:
@@ -124,15 +116,13 @@ func isEmojiContent(content string) bool {
 		}
 
 		if pending {
-			// 跟在连接符后面 —— 并进上一个字形。
 			pending = false
 			continue
 		}
 
-		// 区域指示符（国旗）成对出现 —— 「🇨🇳」是两个码位、一个字形。
+		// 区域指示符（国旗）成对出现 —— 两个码位、一个字形。
 		if isRegionalIndicator(r) {
 			if regionalPending {
-				// 第二个 —— 并进前一个，成一个国旗。
 				regionalPending = false
 				continue
 			}
@@ -165,8 +155,7 @@ func isKeycapBase(r rune) bool {
 // runes 码位序列
 // idx 底座字符的位置
 //
-// 底座和键帽之间可以隔一个变体选择符 —— "1️⃣" 是
-// U+0031 U+FE0F U+20E3。
+// 底座和键帽之间可以隔一个变体选择符 —— "1️⃣" 是 U+0031 U+FE0F U+20E3。
 func hasKeycapAfter(runes []rune, idx int) bool {
 	for j := idx + 1; j < len(runes); j++ {
 		switch runes[j] {
@@ -197,22 +186,13 @@ func isRegionalIndicator(r rune) bool {
 // isEmojiRune 判断一个码位是不是 emoji 字形。
 // r 待判断的码位
 //
-// 覆盖的区段（Unicode 的 emoji 相关块）：
-//   - U+1F300..U+1FAFF  各类图形符号、表情、补充符号（含 🀄..🫿）
-//   - U+1F000..U+1F02F  麻将牌、domino 牌
-//   - U+1F1E6..U+1F1FF  区域指示符（国旗的两半）
-//   - U+2600..U+27BF    杂项符号 + 装饰符号（☀..➿，含 ⚠ ✅ ❌ ❤ 等）
-//   - U+2190..U+21FF    箭头（←..⇿）
-//   - U+2B00..U+2BFF    其它符号与箭头（⭐ ⬛ 等）
-//   - U+2000..U+2BFF    补上 U+203C 双感叹号、U+2049 感叹问号、
-//     U+2122 商标、U+2139 信息、U+2194..U+21AA、U+231A..U+23FA
-//     （⌚ ⌛ ⌨ ⏰ ⏳ 等带 emoji 呈现的符号）
-//   - U+25A0..U+25FF    几何图形（▶ ◀ ◼ 等）
-//   - U+2B00..U+2BFF    同上
-//   - U+3297..U+3299    ㊗ ㊙
-//   - U+3030, U+303D    波浪号 / 部件号
-//   - U+00A9, U+00AE    版权 / 注册商标
-//   - U+2000..U+2BFF 里的数字与符号（键帽序列的底座 0-9 # * 单独处理）
+// 覆盖 Unicode 的 emoji 相关块：U+1F300..U+1FAFF（图形符号与表情）、
+// U+1F000..U+1F02F（麻将牌、domino 牌）、U+1F1E6..U+1F1FF（区域指示符）、
+// U+1F100..U+1F1FF（带方框的字母数字）、U+2600..U+27BF（杂项与装饰符号）、
+// U+2190..U+21FF（箭头）、U+25A0..U+25FF（几何图形）、
+// U+2B00..U+2BFF（其它符号与箭头）、U+2300..U+23FF、U+3297..U+3299、
+// U+2000..U+2BFF（补上双感叹号、商标、信息等带 emoji 呈现的符号）、
+// U+3030/U+303D（波浪号与部件号）、U+00A9/U+00AE（版权与注册商标）。
 //
 // 键帽序列的底座（U+0030..U+0039、U+0023、U+002A）是 ASCII ——
 // 它们只在后面跟着 U+20E3 时才是表情，所以单独放行。

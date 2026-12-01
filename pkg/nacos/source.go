@@ -20,6 +20,7 @@ type options struct {
 }
 
 // WithGroup 设置 nacos group。
+// group 分组名
 func WithGroup(group string) Option {
 	return func(o *options) { o.group = group }
 }
@@ -41,6 +42,7 @@ type Source struct {
 // NewSource 构造 Source。
 // client nacos 客户端
 // opts 配置项选项
+// 返回配置源。
 func NewSource(client config_client.IConfigClient, opts ...Option) config.Source {
 	_opts := options{}
 	for _, o := range opts {
@@ -50,6 +52,7 @@ func NewSource(client config_client.IConfigClient, opts ...Option) config.Source
 }
 
 // Load 从 nacos 拉一次配置。
+// 返回 (配置键值列表, 错误)。
 func (s *Source) Load() ([]*config.KeyValue, error) {
 	content, err := s.client.GetConfig(vo.ConfigParam{
 		DataId: s.opts.dataID,
@@ -69,6 +72,7 @@ func (s *Source) Load() ([]*config.KeyValue, error) {
 }
 
 // Watch 注册 nacos 监听，回调通过 channel 通知 Kratos 重 Load。
+// 返回 (监听器, 错误)。
 func (s *Source) Watch() (config.Watcher, error) {
 	w := &watcher{
 		dataID:    s.opts.dataID,
@@ -97,7 +101,9 @@ type watcher struct {
 	contentCh chan string
 }
 
-// publish 把新配置塞进 channel，不阻塞。data 是配置内容。
+// publish 把新配置塞进 channel，不阻塞。
+// data 配置内容
+//
 // 缓冲区满则丢掉旧值（最新值优先）。
 func (w *watcher) publish(data string) {
 	for {
@@ -114,6 +120,7 @@ func (w *watcher) publish(data string) {
 }
 
 // Next 阻塞直到 nacos 推变更。
+// 返回 (配置键值列表, 错误)。
 func (w *watcher) Next() ([]*config.KeyValue, error) {
 	data := <-w.contentCh
 	return []*config.KeyValue{{

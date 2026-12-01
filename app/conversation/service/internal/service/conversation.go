@@ -27,8 +27,8 @@ func NewConversationService(uc *biz.ConversationUsecase, receipts *biz.ReadRecei
 }
 
 // CreateConversation 创建会话。
+// ctx 上下文，调用方 uid 从 ctx 取
 // req 创建请求
-// 调用方 uid 从 ctx 取。
 func (s *ConversationService) CreateConversation(ctx context.Context, req *pb.CreateConversationRequest) (*pb.CreateConversationReply, error) {
 	if req == nil {
 		return nil, biz.ErrConversationInvalidArgument
@@ -56,7 +56,7 @@ func (s *ConversationService) CreateConversation(ctx context.Context, req *pb.Cr
 }
 
 // conversationTypeFromDTO 把 proto 会话类型转成 biz 类型。
-// t 是 proto 枚举值。
+// t proto 枚举值
 func conversationTypeFromDTO(t pb.ConversationType) (biz.ConversationType, error) {
 	switch t {
 	case pb.ConversationType_CONVERSATION_TYPE_UNSPECIFIED:
@@ -71,7 +71,9 @@ func conversationTypeFromDTO(t pb.ConversationType) (biz.ConversationType, error
 	}
 }
 
-// ListConversations 列出调用方的所有会话。req 是列表请求，cursor 是上一页游标（首页传空），pageSize 是每页条数。
+// ListConversations 列出调用方的所有会话。
+// ctx 上下文，调用方 uid 从 ctx 取
+// req 列表请求，cursor 是上一页游标（首页传空），pageSize 是每页条数
 func (s *ConversationService) ListConversations(ctx context.Context, req *pb.ListConversationsRequest) (*pb.ListConversationsReply, error) {
 	if req == nil {
 		return nil, biz.ErrConversationInvalidArgument
@@ -93,8 +95,8 @@ func (s *ConversationService) ListConversations(ctx context.Context, req *pb.Lis
 }
 
 // GetConversation 查会话详情。
+// ctx 上下文，调用方 uid 从 ctx 取
 // req 查询请求
-// 调用方 uid 从 ctx 取。
 func (s *ConversationService) GetConversation(ctx context.Context, req *pb.GetConversationRequest) (*pb.GetConversationReply, error) {
 	if req == nil || req.GetId() == 0 {
 		return nil, biz.ErrConversationInvalidArgument
@@ -111,8 +113,8 @@ func (s *ConversationService) GetConversation(ctx context.Context, req *pb.GetCo
 }
 
 // AddMembers 往会话加成员。
+// ctx 上下文，调用方 uid 从 ctx 取
 // req 加成员请求
-// 调用方 uid 从 ctx 取。
 func (s *ConversationService) AddMembers(ctx context.Context, req *pb.AddMembersRequest) (*pb.AddMembersReply, error) {
 	if req == nil || req.GetConversationId() == 0 {
 		return nil, biz.ErrConversationInvalidArgument
@@ -132,8 +134,8 @@ func (s *ConversationService) AddMembers(ctx context.Context, req *pb.AddMembers
 }
 
 // RemoveMember 踢人。
+// ctx 上下文，调用方 uid 从 ctx 取
 // req 踢人请求
-// 调用方 uid 从 ctx 取。
 func (s *ConversationService) RemoveMember(ctx context.Context, req *pb.RemoveMemberRequest) (*pb.RemoveMemberReply, error) {
 	if req == nil || req.GetConversationId() == 0 || req.GetMemberId() == "" {
 		return nil, biz.ErrConversationInvalidArgument
@@ -150,8 +152,8 @@ func (s *ConversationService) RemoveMember(ctx context.Context, req *pb.RemoveMe
 }
 
 // LeaveConversation 主动退群。
+// ctx 上下文，调用方 uid 从 ctx 取
 // req 退群请求
-// 调用方 uid 从 ctx 取。
 func (s *ConversationService) LeaveConversation(ctx context.Context, req *pb.LeaveConversationRequest) (*pb.LeaveConversationReply, error) {
 	if req == nil || req.GetConversationId() == 0 {
 		return nil, biz.ErrConversationInvalidArgument
@@ -166,9 +168,9 @@ func (s *ConversationService) LeaveConversation(ctx context.Context, req *pb.Lea
 	return &pb.LeaveConversationReply{}, nil
 }
 
-// UpdateConversation 改会话名。
+// UpdateConversation 改会话名 / 群头像。
+// ctx 上下文，调用方 uid 从 ctx 取
 // req 改名请求
-// 调用方 uid 从 ctx 取。
 func (s *ConversationService) UpdateConversation(ctx context.Context, req *pb.UpdateConversationRequest) (*pb.UpdateConversationReply, error) {
 	if req == nil || req.GetConversationId() == 0 {
 		return nil, biz.ErrConversationInvalidArgument
@@ -184,7 +186,9 @@ func (s *ConversationService) UpdateConversation(ctx context.Context, req *pb.Up
 	return &pb.UpdateConversationReply{Conversation: convertConversation(conv)}, nil
 }
 
-// GetGroupAvatarUploadToken 签发群头像直传凭证。req 是签发请求，返回 PostObject 表单。
+// GetGroupAvatarUploadToken 签发群头像直传凭证。
+// ctx 上下文，调用方 uid 从 ctx 取
+// req 签发请求
 //
 // 客户端拿到表单字段后直接 POST 文件到 OSS，服务端不碰文件字节。
 // 仅群主可调用 —— 群主校验在 biz 层。
@@ -211,8 +215,8 @@ func (s *ConversationService) GetGroupAvatarUploadToken(ctx context.Context, req
 }
 
 // TransferOwner 转让群主。
+// ctx 上下文，调用方 uid 从 ctx 取
 // req 转让请求
-// 调用方 uid 从 ctx 取。
 func (s *ConversationService) TransferOwner(ctx context.Context, req *pb.TransferOwnerRequest) (*pb.TransferOwnerReply, error) {
 	if req == nil || req.GetConversationId() == 0 || req.GetNewOwnerId() == "" {
 		return nil, biz.ErrConversationInvalidArgument
@@ -229,8 +233,8 @@ func (s *ConversationService) TransferOwner(ctx context.Context, req *pb.Transfe
 }
 
 // DissolveConversation 解散会话。
+// ctx 上下文，调用方 uid 从 ctx 取
 // req 解散请求
-// 调用方 uid 从 ctx 取。
 func (s *ConversationService) DissolveConversation(ctx context.Context, req *pb.DissolveConversationRequest) (*pb.DissolveConversationReply, error) {
 	if req == nil || req.GetConversationId() == 0 {
 		return nil, biz.ErrConversationInvalidArgument
@@ -246,8 +250,8 @@ func (s *ConversationService) DissolveConversation(ctx context.Context, req *pb.
 }
 
 // ListMembers 列会话成员。
+// ctx 上下文，调用方 uid 从 ctx 取
 // req 列表请求
-// 调用方 uid 从 ctx 取。
 func (s *ConversationService) ListMembers(ctx context.Context, req *pb.ListMembersRequest) (*pb.ListMembersReply, error) {
 	if req == nil || req.GetConversationId() == 0 {
 		return nil, biz.ErrConversationInvalidArgument
@@ -270,7 +274,9 @@ func (s *ConversationService) ListMembers(ctx context.Context, req *pb.ListMembe
 	return out, nil
 }
 
-// GetMemberProfile 查会话成员的公开资料。req 是查询请求，conversationId 是会话 ID，userId 是被查的成员。
+// GetMemberProfile 查会话成员的公开资料。
+// ctx 上下文，调用方 uid 从 ctx 取
+// req 查询请求，conversationId 是会话 ID，userId 是被查的成员
 func (s *ConversationService) GetMemberProfile(ctx context.Context, req *pb.GetMemberProfileRequest) (*pb.GetMemberProfileReply, error) {
 	if req == nil || req.GetConversationId() == 0 || req.GetUserId() == "" {
 		return nil, biz.ErrConversationInvalidArgument
@@ -292,7 +298,9 @@ func (s *ConversationService) GetMemberProfile(ctx context.Context, req *pb.GetM
 	}, nil
 }
 
-// CheckMembership 查某用户是不是会话成员。req 是查询请求，userId 是被查的用户 ID。
+// CheckMembership 查某用户是不是会话成员。
+// ctx 上下文
+// req 查询请求，userId 是被查的用户 ID
 func (s *ConversationService) CheckMembership(ctx context.Context, req *pb.CheckMembershipRequest) (*pb.CheckMembershipReply, error) {
 	if req == nil || req.GetConversationId() == 0 || req.GetUserId() == "" {
 		return nil, biz.ErrConversationInvalidArgument
@@ -304,7 +312,9 @@ func (s *ConversationService) CheckMembership(ctx context.Context, req *pb.Check
 	return &pb.CheckMembershipReply{IsMember: isMember}, nil
 }
 
-// UpdateUnread 增减某成员的会话级未读数。req 是请求，delta 是增减量（负数表示减少）。
+// UpdateUnread 增减某成员的会话级未读数。
+// ctx 上下文
+// req 请求，delta 是增减量（负数表示减少）
 func (s *ConversationService) UpdateUnread(ctx context.Context, req *pb.UpdateUnreadRequest) (*pb.UpdateUnreadReply, error) {
 	if req == nil || req.GetConversationId() == 0 || req.GetUserId() == "" {
 		return nil, biz.ErrConversationInvalidArgument
@@ -317,8 +327,9 @@ func (s *ConversationService) UpdateUnread(ctx context.Context, req *pb.UpdateUn
 }
 
 // UpdateUnreadBatch 批量增减多个成员的会话级未读数，返回成功更新的成员数。
+// ctx 上下文
 // req 请求
-// delta 增减量；消息服务发消息后的 fan-out 用它。
+// delta 增减量；消息服务发消息后的 fan-out 用它
 func (s *ConversationService) UpdateUnreadBatch(ctx context.Context, req *pb.UpdateUnreadBatchRequest) (*pb.UpdateUnreadBatchReply, error) {
 	if req == nil || req.GetConversationId() == 0 || len(req.GetUserIds()) == 0 {
 		return nil, biz.ErrConversationInvalidArgument
@@ -330,7 +341,9 @@ func (s *ConversationService) UpdateUnreadBatch(ctx context.Context, req *pb.Upd
 	return &pb.UpdateUnreadBatchReply{Updated: n}, nil
 }
 
-// GetUnread 查某成员的会话级未读数。req 是查询请求，userId 是成员 ID。
+// GetUnread 查某成员的会话级未读数。
+// ctx 上下文
+// req 查询请求，userId 是成员 ID
 func (s *ConversationService) GetUnread(ctx context.Context, req *pb.GetUnreadRequest) (*pb.GetUnreadReply, error) {
 	if req == nil || req.GetConversationId() == 0 || req.GetUserId() == "" {
 		return nil, biz.ErrConversationInvalidArgument
@@ -342,7 +355,9 @@ func (s *ConversationService) GetUnread(ctx context.Context, req *pb.GetUnreadRe
 	return &pb.GetUnreadReply{UnreadCount: n}, nil
 }
 
-// ClearUnread 把某成员的会话级未读数清零。req 是请求，userId 是成员 ID。
+// ClearUnread 把某成员的会话级未读数清零。
+// ctx 上下文
+// req 请求，userId 是成员 ID
 func (s *ConversationService) ClearUnread(ctx context.Context, req *pb.ClearUnreadRequest) (*pb.ClearUnreadReply, error) {
 	if req == nil || req.GetConversationId() == 0 || req.GetUserId() == "" {
 		return nil, biz.ErrConversationInvalidArgument
@@ -354,7 +369,9 @@ func (s *ConversationService) ClearUnread(ctx context.Context, req *pb.ClearUnre
 	return &pb.ClearUnreadReply{UnreadCount: n}, nil
 }
 
-// ListUnread 查某用户在所有会话的未读数。req 是查询请求，userId 是用户 ID。
+// ListUnread 查某用户在所有会话的未读数。
+// ctx 上下文
+// req 查询请求，userId 是用户 ID
 func (s *ConversationService) ListUnread(ctx context.Context, req *pb.ListUnreadRequest) (*pb.ListUnreadReply, error) {
 	if req == nil || req.GetUserId() == "" {
 		return nil, biz.ErrConversationInvalidArgument
@@ -369,7 +386,9 @@ func (s *ConversationService) ListUnread(ctx context.Context, req *pb.ListUnread
 	return &pb.ListUnreadReply{PerConversation: per}, nil
 }
 
-// ListConversationMembers 列出会话的全部成员（服务间内部接口）。req 是查询请求。
+// ListConversationMembers 列出会话的全部成员（服务间内部接口）。
+// ctx 上下文
+// req 查询请求
 func (s *ConversationService) ListConversationMembers(ctx context.Context, req *pb.ListConversationMembersRequest) (*pb.ListConversationMembersReply, error) {
 	if req == nil || req.GetConversationId() == 0 {
 		return nil, biz.ErrConversationInvalidArgument
@@ -385,7 +404,8 @@ func (s *ConversationService) ListConversationMembers(ctx context.Context, req *
 }
 
 // ListUserConversations 列出某个用户参与的所有会话 id（服务间内部接口）。
-// req 是查询请求，userId 是用户 ID。
+// ctx 上下文
+// req 查询请求，userId 是用户 ID
 func (s *ConversationService) ListUserConversations(ctx context.Context, req *pb.ListUserConversationsRequest) (*pb.ListUserConversationsReply, error) {
 	if req == nil || req.GetUserId() == "" {
 		return nil, biz.ErrConversationInvalidArgument
@@ -401,7 +421,8 @@ func (s *ConversationService) ListUserConversations(ctx context.Context, req *pb
 }
 
 // MarkMessagesRead 记录已读回执（服务间内部接口）。
-// req 是标记请求。
+// ctx 上下文
+// req 标记请求
 //
 // 只认内部凭证 —— 调用方是 message 服务，不是终端用户。
 func (s *ConversationService) MarkMessagesRead(ctx context.Context, req *pb.MarkMessagesReadRequest) (*pb.MarkMessagesReadReply, error) {
@@ -419,7 +440,8 @@ func (s *ConversationService) MarkMessagesRead(ctx context.Context, req *pb.Mark
 }
 
 // ListReadReceipts 列读了某条消息的成员（服务间内部接口）。
-// req 是查询请求。
+// ctx 上下文
+// req 查询请求
 func (s *ConversationService) ListReadReceipts(ctx context.Context, req *pb.ListReadReceiptsRequest) (*pb.ListReadReceiptsReply, error) {
 	if req == nil || req.GetConversationId() == 0 || req.GetMessageId() == 0 {
 		return nil, biz.ErrConversationInvalidArgument
@@ -442,7 +464,8 @@ func (s *ConversationService) ListReadReceipts(ctx context.Context, req *pb.List
 }
 
 // ListReadMessageIDs 列某成员在某会话里读过的消息 id（服务间内部接口）。
-// req 是查询请求。
+// ctx 上下文
+// req 查询请求
 func (s *ConversationService) ListReadMessageIDs(ctx context.Context, req *pb.ListReadMessageIDsRequest) (*pb.ListReadMessageIDsReply, error) {
 	if req == nil || req.GetConversationId() == 0 || req.GetUserId() == "" {
 		return nil, biz.ErrConversationInvalidArgument
@@ -460,7 +483,8 @@ func (s *ConversationService) ListReadMessageIDs(ctx context.Context, req *pb.Li
 	return &pb.ListReadMessageIDsReply{MessageIds: ids}, nil
 }
 
-// convertConversation 把 biz 会话转成 proto 会话信息。c 是领域模型。
+// convertConversation 把 biz 会话转成 proto 会话信息。
+// c 领域模型
 func convertConversation(c *biz.Conversation) *pb.ConversationInfo {
 	if c == nil {
 		return nil
@@ -490,7 +514,7 @@ func convertConversation(c *biz.Conversation) *pb.ConversationInfo {
 }
 
 // conversationTypeToDTO 把 biz 会话类型转成 proto 枚举。
-// t 是 biz 类型。
+// t biz 类型
 func conversationTypeToDTO(t biz.ConversationType) pb.ConversationType {
 	switch t {
 	case biz.ConversationTypeSingle:
@@ -503,6 +527,7 @@ func conversationTypeToDTO(t biz.ConversationType) pb.ConversationType {
 }
 
 // clampPageSize 限制每页条数在 1..200，n 越界时回退默认 50。
+// n 请求的单页条数
 func clampPageSize(n int32) int {
 	if n <= 0 || n > 200 {
 		return 50

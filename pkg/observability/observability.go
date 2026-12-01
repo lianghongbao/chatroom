@@ -29,8 +29,15 @@ import (
 
 // Config 可观测性配置。各服务从自己的 internal/conf 翻译出这个结构。
 type Config struct {
-	MetricsAddr     string // Prometheus exporter 的 HTTP 监听端点。空 = 不启动
-	TracingEndpoint string // OTLP gRPC endpoint。空 = 不启动
+	MetricsAddr string // Prometheus exporter 的 HTTP 监听端点。空 = 不启动
+	// TracingEndpoint OTLP gRPC endpoint。空 = 不启动。
+	//
+	// 必须带 http:// 前缀（形如 http://127.0.0.1:4317）。这个值来自
+	// OTEL_EXPORTER_OTLP_ENDPOINT 环境变量，OTel SDK 的 envconfig 用 url.Parse
+	// 解析它 —— 裸 host:port 会被当相对路径，url.Parse 报
+	// "first path segment in URL cannot contain colon"，端点静默失效：
+	// exporter 建起来了但连不上，trace 一条都不落。
+	TracingEndpoint string
 	ServiceName     string // 服务名，trace resource 的 service.name 标签
 	// UnauthSampleRate 未鉴权请求（401）的 trace 采样率，0~1。默认 0.1。
 	UnauthSampleRate float64
@@ -61,7 +68,10 @@ func NewPromRegistry() *prometheus.Registry {
 
 // New 装 trace / metrics exporter 并注册到 otel 全局 provider。
 // cfg 观测配置
-// promReg Prometheus registry
+// promReg Prometheus registry，为 nil 时 metrics_addr 必须为空
+// 返回 (观测能力提供者, 错误)。
+//
+// 必须在建 server 之前调用 —— 否则 otel.GetTracerProvider 返 noop，trace 全丢。
 func New(cfg *Config, promReg *prometheus.Registry) (*Provider, error) {
 	if cfg == nil {
 		return &Provider{cleanup: func() {}}, nil
@@ -221,7 +231,9 @@ func shutdownOf(closers []func(context.Context) error) Shutdown {
 // defaultServiceName 是配置里没写 service_name 时的兜底值。
 const defaultServiceName = "chatroom-unknown"
 
-// serviceName 取 service.name 标签值。cfg 是观测配置。
+// serviceName 取 service.name 标签值。
+// cfg 观测配置
+// 返回服务名，配置里没写时用 defaultServiceName。
 func serviceName(cfg *Config) string {
 	if cfg.ServiceName != "" {
 		return cfg.ServiceName
@@ -232,7 +244,9 @@ func serviceName(cfg *Config) string {
 // defaultUnauthSampleRate 未鉴权请求的默认采样率。
 const defaultUnauthSampleRate = 0.1
 
-// unauthSampleRate 取未鉴权请求的采样率，夹在 0~1。cfg 是观测配置。
+// unauthSampleRate 取未鉴权请求的采样率，夹在 0~1。
+// cfg 观测配置
+// 返回采样率。
 func unauthSampleRate(cfg *Config) float64 {
 	if cfg == nil || cfg.UnauthSampleRate <= 0 {
 		return defaultUnauthSampleRate

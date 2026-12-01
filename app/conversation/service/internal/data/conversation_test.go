@@ -449,7 +449,7 @@ func TestConversationRepo_ListWithDeletedCursorDoesNotStall(t *testing.T) {
 }
 
 // TestConversationRepo_SingleChatUniqueConstraint 单聊唯一约束真的在数据库上。并发建同一对成员的单聊时，事务外的预查挡不住 —— 真正的仲裁是这个唯一
-// 索引。本测试直接绕开 repo 往库里插一条重复 pair_key，验证数据库会拒。索引约束的是**归一化后**的键（"uid-1,uid-2"）—— 归一化由 singlePairKey 负责，
+// 索引。本测试直接绕开 repo 往库里插一条重复 pair_key，验证数据库会拒。索引约束的是归一化后的键（"uid-1,uid-2"）—— 归一化由 singlePairKey 负责，
 // 仓库里只有一个写入点且它总是调用 singlePairKey。这条测试同时盯住这个前提。
 func TestConversationRepo_SingleChatUniqueConstraint(t *testing.T) {
 	d, repo := newTestConvRepo(t)
@@ -710,8 +710,9 @@ func TestConversationRepo_AddMembersEmptyListStillCounts(t *testing.T) {
 	_ = d
 }
 
-// TestConversationRepo_RemoveMemberKeepsGroupNonEmpty 踢人不能把会话踢成空壳。回归测试：repo 层原来没有下界守卫，理论上能删掉最后一个成员行，
-// 留下 0 个成员、没有 owner 的孤儿会话。现在守卫在事务内。
+// TestConversationRepo_RemoveMemberKeepsGroupNonEmpty 踢人不能把会话踢成空壳。
+// repo 层在事务内守住成员数下界 —— 否则能删掉最后一个成员行，
+// 留下 0 个成员、没有 owner 的孤儿会话。
 func TestConversationRepo_RemoveMemberKeepsGroupNonEmpty(t *testing.T) {
 	d, repo := newTestConvRepo(t)
 	ctx := context.Background()

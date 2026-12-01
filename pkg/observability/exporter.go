@@ -28,7 +28,10 @@ type filteringExporter struct {
 	rate float64
 }
 
-// ExportSpans 过滤后交给内层导出器。spans 是待导出的 span 列表。
+// ExportSpans 过滤后交给内层导出器。
+// ctx 上下文
+// spans 待导出的 span 列表
+// 返回错误。
 func (e *filteringExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
 	kept := make([]sdktrace.ReadOnlySpan, 0, len(spans))
 	for _, s := range spans {
@@ -49,6 +52,8 @@ func (e *filteringExporter) Shutdown(ctx context.Context) error {
 }
 
 // isAuthDenied span 是否带「未鉴权」标记。
+// s span
+// 返回是否带标记。
 func (e *filteringExporter) isAuthDenied(s sdktrace.ReadOnlySpan) bool {
 	for _, attr := range s.Attributes() {
 		if string(attr.Key) == authDeniedKey {
@@ -59,6 +64,8 @@ func (e *filteringExporter) isAuthDenied(s sdktrace.ReadOnlySpan) bool {
 }
 
 // sample 按 trace id 哈希决定是否保留，同一个 trace 的所有 span 判定一致。
+// s span
+// 返回是否保留。
 func (e *filteringExporter) sample(s sdktrace.ReadOnlySpan) bool {
 	if e.rate >= 1 {
 		return true

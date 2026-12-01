@@ -353,7 +353,7 @@ func TestMessage_SendMessageRejectsNonMember(t *testing.T) {
 	}
 }
 
-// 会话服务不可达时必须**拒绝**，不能放行 —— fail open 等于谁都能往
+// 会话服务不可达时必须拒绝，不能放行 —— fail open 等于谁都能往
 // 别人的会话里发消息。
 func TestMessage_SendMessageRejectsWhenConversationServiceDown(t *testing.T) {
 	uc, repo, membership, _, _ := newTestMessageUsecase()
@@ -759,7 +759,7 @@ func TestMessage_UnreadNotFoundKeepsOriginalError(t *testing.T) {
 	}
 }
 
-// 没有成员校验能力时要**拒绝**，不是放行。nil 只可能来自接线配错。放行等于「消息服务完全不做鉴权」——
+// 没有成员校验能力时要拒绝，不是放行。nil 只可能来自接线配错。放行等于「消息服务完全不做鉴权」——
 // 谁都能往别人的会话发消息、读别人的聊天记录。
 func TestMessage_NilMembershipFailsClosed(t *testing.T) {
 	repo := newFakeMessageRepo()

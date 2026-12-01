@@ -26,7 +26,7 @@ func NewUserService(uc *biz.UserUsecase, auth *conf.Auth) *UserService {
 	return &UserService{uc: uc, auth: auth}
 }
 
-// Register 注册用户。req 是注册请求，返回新用户 ID。
+// Register 注册用户。req 注册请求；返回新用户 ID。
 // phone 可空，非空时全局唯一。email 可空，不唯一也不校验格式。
 func (s *UserService) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterReply, error) {
 	if req == nil {
@@ -39,7 +39,7 @@ func (s *UserService) Register(ctx context.Context, req *pb.RegisterRequest) (*p
 	return &pb.RegisterReply{Id: id}, nil
 }
 
-// Login 登录。req 是登录请求；老字段 token / user_id 兼容填充 access_token。
+// Login 登录。req 登录请求；老字段 token / user_id 兼容填充 access_token。
 func (s *UserService) Login(ctx context.Context, req *pb.LoginRequest) (*pb.LoginReply, error) {
 	if req == nil {
 		return nil, biz.ErrUserInvalidArgument
@@ -51,7 +51,7 @@ func (s *UserService) Login(ctx context.Context, req *pb.LoginRequest) (*pb.Logi
 	return convertLoginReply(res, uid), nil
 }
 
-// RefreshToken 用 refresh token 换新的一对。req 是刷新请求。
+// RefreshToken 用 refresh token 换新的一对。req 刷新请求。
 func (s *UserService) RefreshToken(ctx context.Context, req *pb.RefreshTokenRequest) (*pb.LoginReply, error) {
 	if req == nil {
 		return nil, biz.ErrUserInvalidArgument
@@ -65,7 +65,7 @@ func (s *UserService) RefreshToken(ctx context.Context, req *pb.RefreshTokenRequ
 
 // Logout 登出。
 // req 登出请求
-// access 来自 ctx
+// access 取自 ctx
 // refresh 解析失败时 refreshJTI 留空。
 func (s *UserService) Logout(ctx context.Context, req *pb.LogoutRequest) (*pb.LogoutReply, error) {
 	if req == nil {
@@ -82,7 +82,7 @@ func (s *UserService) Logout(ctx context.Context, req *pb.LogoutRequest) (*pb.Lo
 }
 
 // parseRefreshJTI 解析 refresh token 拿 JTI。
-// raw 是 token 串
+// raw token 串
 // 解析失败返空串。
 func (s *UserService) parseRefreshJTI(ctx context.Context, raw string) string {
 	if raw == "" || s.auth == nil {
@@ -111,7 +111,7 @@ func (s *UserService) GetUser(ctx context.Context, req *pb.GetUserRequest) (*pb.
 	return convertUserReply(u), nil
 }
 
-// UpdateUser 更新资料。req 是更新请求，partial update 白名单 nickname / avatar / phone / email；
+// UpdateUser 更新资料。req 更新请求；partial update 白名单 nickname / avatar / phone / email；
 // 空 mask 走全量路径（只有 nickname + avatar）。
 func (s *UserService) UpdateUser(ctx context.Context, req *pb.UpdateUserRequest) (*pb.UserInfo, error) {
 	uid, ok := middleware.FromContext(ctx)
@@ -159,7 +159,7 @@ func (s *UserService) UpdateUser(ctx context.Context, req *pb.UpdateUserRequest)
 	return convertUserReply(u), nil
 }
 
-// GetUploadToken 签发头像直传凭证。req 是签发请求，返回 PostObject 表单。
+// GetUploadToken 签发头像直传凭证。req 签发请求；返回 PostObject 表单。
 //
 // 客户端拿到表单字段后直接 POST 文件到 OSS，服务端不碰文件字节。
 func (s *UserService) GetUploadToken(ctx context.Context, req *pb.GetUploadTokenRequest) (*pb.GetUploadTokenReply, error) {
@@ -184,7 +184,7 @@ func (s *UserService) GetUploadToken(ctx context.Context, req *pb.GetUploadToken
 	}, nil
 }
 
-// ChangePassword 改密。req 是改密请求；改完强制重登（黑名单当前 access + 撤销当前 refresh）。
+// ChangePassword 改密。req 改密请求；改完强制重登（黑名单当前 access + 撤销当前 refresh）。
 func (s *UserService) ChangePassword(ctx context.Context, req *pb.ChangePasswordRequest) (*pb.ChangePasswordReply, error) {
 	if req == nil {
 		return nil, biz.ErrUserInvalidArgument
@@ -196,8 +196,7 @@ func (s *UserService) ChangePassword(ctx context.Context, req *pb.ChangePassword
 
 	accessJTI, _ := middleware.JTIFromContext(ctx)
 	accessExp, _ := middleware.ExpFromContext(ctx)
-	// refresh token 也要撤销 —— 只拉黑 access 的话，refresh 还在，
-	// 拿着它还能换出新 access，等于改密没生效。
+	// refresh token 也要撤销 —— 只拉黑 access 的话，refresh 还在，拿着它还能换出新 access，等于改密没生效。
 	refreshJTI := s.parseRefreshJTI(ctx, req.GetRefreshToken())
 
 	if err := s.uc.ChangePassword(ctx, uid, req.GetOldPassword(), req.GetNewPassword(), accessJTI, refreshJTI, accessExp); err != nil {
@@ -206,8 +205,7 @@ func (s *UserService) ChangePassword(ctx context.Context, req *pb.ChangePassword
 	return &pb.ChangePasswordReply{}, nil
 }
 
-// GetUserByID 查指定用户资料。req 是查询请求；查他人时清空 email / phone，
-// biz 已按可见性折叠不可见。
+// GetUserByID 查指定用户资料。req 查询请求；查他人时清空 email / phone，biz 已按可见性折叠不可见。
 func (s *UserService) GetUserByID(ctx context.Context, req *pb.GetUserByIDRequest) (*pb.UserInfo, error) {
 	if req == nil || req.GetId() == "" {
 		return nil, biz.ErrUserInvalidArgument
@@ -228,7 +226,7 @@ func (s *UserService) GetUserByID(ctx context.Context, req *pb.GetUserByIDReques
 	return reply, nil
 }
 
-// GetUsersByIDs 批量按 ID 查公开资料。req 是批量查询请求；避免 N+1。
+// GetUsersByIDs 批量按 ID 查公开资料。req 批量查询请求；避免 N+1。
 func (s *UserService) GetUsersByIDs(ctx context.Context, req *pb.GetUsersByIDsRequest) (*pb.GetUsersByIDsReply, error) {
 	if req == nil {
 		return nil, biz.ErrUserInvalidArgument
@@ -248,7 +246,7 @@ func (s *UserService) GetUsersByIDs(ctx context.Context, req *pb.GetUsersByIDsRe
 	return out, nil
 }
 
-// GetUserByUsername 按用户名精确查公开资料。req 是按用户名查询的请求。
+// GetUserByUsername 按用户名精确查公开资料。req 按用户名查询的请求。
 // 加好友时用户记不住 uid，用用户名找人。不做可见性判定，但清空邮箱/电话。
 func (s *UserService) GetUserByUsername(ctx context.Context, req *pb.GetUserByUsernameRequest) (*pb.UserInfo, error) {
 	if req == nil || req.GetUsername() == "" {
@@ -261,10 +259,9 @@ func (s *UserService) GetUserByUsername(ctx context.Context, req *pb.GetUserByUs
 	return convertUserReply(u), nil
 }
 
-// CheckUsernameAvailable 查用户名是否可注册。req 是待查的用户名。
+// CheckUsernameAvailable 查用户名是否可注册。req 待查的用户名。
 //
-// 注册页「失焦就校验重复」用。只回布尔，不回用户资料 ——
-// 注册页不需要知道这个人是谁，只需要知道名字有没有被占。
+// 注册页「失焦就校验重复」用。只回布尔，不回用户资料 —— 注册页不需要知道这个人是谁，只需要知道名字有没有被占。
 func (s *UserService) CheckUsernameAvailable(ctx context.Context, req *pb.CheckUsernameAvailableRequest) (*pb.CheckUsernameAvailableReply, error) {
 	if req == nil {
 		return nil, biz.ErrUserInvalidArgument
@@ -276,7 +273,7 @@ func (s *UserService) CheckUsernameAvailable(ctx context.Context, req *pb.CheckU
 	return &pb.CheckUsernameAvailableReply{Available: &available}, nil
 }
 
-// GetUserByPhone 按手机号精确查公开资料。req 是按手机号查询的请求。
+// GetUserByPhone 按手机号精确查公开资料。req 按手机号查询的请求。
 // 加好友时用户常常只记得手机号。不做可见性判定，但清空邮箱/电话。
 func (s *UserService) GetUserByPhone(ctx context.Context, req *pb.GetUserByPhoneRequest) (*pb.UserInfo, error) {
 	if req == nil || req.GetPhone() == "" {
@@ -289,7 +286,7 @@ func (s *UserService) GetUserByPhone(ctx context.Context, req *pb.GetUserByPhone
 	return convertUserReply(u), nil
 }
 
-// GetFriendProfiles 批量拉好友公开资料，供 friend 服务补全好友列表。req 是批量查询请求。
+// GetFriendProfiles 批量拉好友公开资料，供 friend 服务补全好友列表。req 批量查询请求。
 // 走内部凭证鉴权，不走用户 JWT，故不取 ctx 里的 uid。
 func (s *UserService) GetFriendProfiles(ctx context.Context, req *pb.GetFriendProfilesRequest) (*pb.GetFriendProfilesReply, error) {
 	if req == nil {
@@ -308,6 +305,7 @@ func (s *UserService) GetFriendProfiles(ctx context.Context, req *pb.GetFriendPr
 
 // GetConversationMemberProfiles 批量拉会话成员公开资料，供 conversation 服务补全成员列表。
 // req 批量查询请求
+//
 // 走内部凭证鉴权，不走用户 JWT，故不取 ctx 里的 uid。
 func (s *UserService) GetConversationMemberProfiles(ctx context.Context, req *pb.GetConversationMemberProfilesRequest) (*pb.GetConversationMemberProfilesReply, error) {
 	if req == nil {
@@ -327,6 +325,7 @@ func (s *UserService) GetConversationMemberProfiles(ctx context.Context, req *pb
 // convertLoginReply DO→DTO。
 // res token 对
 // uid 用户 ID
+//
 // 老字段 token / user_id 用 access_token 兜底。
 func convertLoginReply(res *biz.LoginResult, uid string) *pb.LoginReply {
 	if res == nil {
@@ -342,7 +341,7 @@ func convertLoginReply(res *biz.LoginResult, uid string) *pb.LoginReply {
 	}
 }
 
-// convertUserReply DO→DTO。u 是用户资料。
+// convertUserReply DO→DTO。u 用户资料。
 func convertUserReply(u *biz.User) *pb.UserInfo {
 	if u == nil {
 		return nil

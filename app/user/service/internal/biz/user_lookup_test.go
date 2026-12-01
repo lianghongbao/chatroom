@@ -24,7 +24,7 @@ func TestGetUserByUsername_FindsByExactUsername(t *testing.T) {
 	}
 }
 
-// TestGetUserByUsername_IsCaseSensitive 用户名**区分大小写** ——
+// TestGetUserByUsername_IsCaseSensitive 用户名区分大小写 ——
 // alice 和 ALICE 是两个不同的账号，查不到对方。
 func TestGetUserByUsername_IsCaseSensitive(t *testing.T) {
 	repo := newFakeUserRepo()

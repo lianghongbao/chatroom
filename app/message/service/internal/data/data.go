@@ -86,6 +86,7 @@ func NewData(c *conf.Data) (*Data, func(), error) {
 			// Redis 设了 requirepass —— 密码走 env 注入，不进版本库。
 			Password: rc.GetPassword(),
 			// DB 号把 chatroom 的 key 跟同实例的其他应用分开。
+			// 注意：Pub/Sub 不按 DB 号隔离，只对普通 key 生效。
 			DB:           int(rc.GetDb()),
 			ReadTimeout:  durationOf(rc.GetReadTimeout()),
 			WriteTimeout: durationOf(rc.GetWriteTimeout()),

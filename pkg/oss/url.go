@@ -33,8 +33,8 @@ type URLRules struct {
 // ValidateURL 校验一个 URL 是不是本系统签发过的对象地址。
 // raw 待校验的 URL
 // rules 白名单规则
+// 返回 (去掉 query 和 fragment 的干净 URL, 错误)。
 //
-// 校验通过返回去掉 query 和 fragment 的干净 URL。
 // 剥掉 query 是为了不把签名参数、追踪参数写进库里。
 func (c *Client) ValidateURL(raw string, rules URLRules) (string, error) {
 	raw = strings.TrimSpace(raw)

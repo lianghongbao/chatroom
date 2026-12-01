@@ -39,7 +39,8 @@ func NewLifecycleWithInvalidator(gw *Server, subscriber *Subscriber, invalidator
 	return &Lifecycle{gw: gw, subscriber: subscriber, invalidator: invalidator}
 }
 
-// WithInvalidator 挂上成员失效通知的订阅器，s 为 nil 时不订阅。
+// WithInvalidator 挂上成员失效通知的订阅器。
+// s 订阅器，为 nil 时不订阅
 func (l *Lifecycle) WithInvalidator(s *InvalidatorSubscriber) *Lifecycle {
 	l.invalidator = s
 	return l
@@ -100,7 +101,6 @@ func (l *Lifecycle) runSubscriber(ctx context.Context, sub *Subscriber) {
 		}
 
 		if err != nil {
-			// 订阅出错，下一轮继续重试。
 			continue
 		}
 	}

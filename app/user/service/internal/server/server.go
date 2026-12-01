@@ -30,6 +30,7 @@ func InternalOps() []string {
 // authMiddlewares 返回鉴权相关的两个中间件：用户 JWT 与内部凭证。
 // ac 鉴权配置段
 // store token 校验器
+//
 // 白名单（免 JWT）三部分：auth.skip_operations、RefreshToken、本域内部端点。
 func authMiddlewares(ac *conf.Auth, store middleware.TokenChecker) []kmiddleware.Middleware {
 	issuer := ac.GetTokenIssuer()

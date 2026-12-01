@@ -11,6 +11,7 @@ import (
 // ctx 上下文
 // cfg OSS 配置
 // sessionDuration 临时凭证有效期（秒）
+// 返回 (临时凭证, 错误)。
 func newRAMRoleCredential(ctx context.Context, cfg Config, sessionDuration int) (*STSCredential, error) {
 	cred, err := credentials.NewCredential(
 		new(credentials.Config).

@@ -51,7 +51,7 @@ func init() {
 // hs HTTP server
 // reg 注册器
 // regCfg registry 配置段，用于读 ServiceName
-// obs 观测能力，用于关掉 exporter。
+// obs 观测能力，用于关掉 exporter
 func newApp(
 	logger *slog.Logger,
 	gs *grpc.Server,
@@ -124,7 +124,6 @@ func main() {
 
 	// 第二阶段：构造完整 config。优先级从低到高：file < nacos < env，
 	// Kratos 后注册的源覆盖前面的，所以注册顺序是 file → nacos → env。
-	// file 源用 flagconf（业务配置）而非 flagbootstrap。
 	var sources []config.Source
 	sources = append(sources, file.NewSource(flagconf))
 	if len(opts.ServerAddresses) > 0 {

@@ -89,8 +89,7 @@ type PublishPayload struct {
 	Type           uint8  `json:"type"`
 	Content        string `json:"content"`
 	CreatedAt      int64  `json:"created_at"`
-	// Status 消息状态 1=正常 2=已撤回 3=已编辑。0 是老版本广播体的缺省值，
-	// 按「正常」处理。
+	// Status 消息状态 1=正常 2=已撤回 3=已编辑。0 是缺省值，按「正常」处理。
 	Status uint8 `json:"status,omitempty"`
 	// RevokedAt 撤回时间（Unix 秒）。0 表示没撤回。
 	RevokedAt int64 `json:"revoked_at,omitempty"`
@@ -98,7 +97,8 @@ type PublishPayload struct {
 	EditedAt int64 `json:"edited_at,omitempty"`
 }
 
-// ConversationIDFromChannel 从频道名解析会话 id。channel 是频道名。
+// ConversationIDFromChannel 从频道名解析会话 id。
+// channel 频道名
 func ConversationIDFromChannel(channel string) uint64 {
 	idx := strings.LastIndex(channel, ":")
 	if idx < 0 || idx == len(channel)-1 {
@@ -114,7 +114,8 @@ func ConversationIDFromChannel(channel string) uint64 {
 	return id
 }
 
-// DecodePublishPayload 解析广播体。payload 是广播体原文。
+// DecodePublishPayload 解析广播体。
+// payload 广播体原文
 func DecodePublishPayload(payload []byte) (*PublishPayload, error) {
 	var p PublishPayload
 	if err := json.Unmarshal(payload, &p); err != nil {

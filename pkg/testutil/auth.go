@@ -39,6 +39,7 @@ func (f *FakeTransporter) ReplyHeader() transport.Header   { return &FakeHeader{
 // t 测试句柄
 // secret 签名密钥
 // uid 用户 ID
+// 返回 token 原文。
 func JWTFor(t *testing.T, secret string, uid string) string {
 	t.Helper()
 	tok := jwtv5.NewWithClaims(jwtv5.SigningMethodHS256, jwtv5.MapClaims{
@@ -60,6 +61,7 @@ func JWTFor(t *testing.T, secret string, uid string) string {
 // t 测试句柄
 // bearer Authorization 头的值（不含 "Bearer " 前缀）
 // secret 签名密钥
+// 返回带鉴权信息的请求上下文。
 func AuthedCtxWithToken(t *testing.T, bearer, secret string) context.Context {
 	t.Helper()
 	hdr := &FakeHeader{values: map[string]string{"Authorization": "Bearer " + bearer}}
@@ -86,6 +88,9 @@ func AuthedCtxWithToken(t *testing.T, bearer, secret string) context.Context {
 }
 
 // AuthedCtx 给 uid 造一个带鉴权的请求 ctx（用 DefaultSecret）。
+// t 测试句柄
+// uid 用户 ID
+// 返回带鉴权信息的请求上下文。
 func AuthedCtx(t *testing.T, uid string) context.Context {
 	t.Helper()
 	return AuthedCtxWithToken(t, JWTFor(t, DefaultSecret, uid), DefaultSecret)

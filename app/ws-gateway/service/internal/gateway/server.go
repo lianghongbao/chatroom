@@ -28,7 +28,9 @@ const (
 
 // TokenVerifier 校验握手 token 返用户 uid。
 type TokenVerifier interface {
-	// Verify 校验 raw 是原始 token，返回用户 ID。
+	// Verify 校验握手 token。
+	// raw 原始 token
+	// 返回用户 ID。
 	Verify(raw string) (string, error)
 }
 
@@ -37,6 +39,7 @@ type MessageSender interface {
 	// Send 转发一条消息，返回落库后的消息 id 与创建时间。
 	// token 发起方的 JWT，message 服务靠它识别发消息的人
 	// senderID 发送者 uid
+	// conversationID 会话 ID
 	// msgType 消息类型
 	// content 消息内容
 	Send(ctx context.Context, token string, senderID string, conversationID uint64, msgType uint8, content string) (messageID uint64, createdAt int64, err error)
@@ -45,7 +48,11 @@ type MessageSender interface {
 // MessageLister 从 message 服务拉消息（断线重连补消息用）。
 type MessageLister interface {
 	// ListSince 拉 id 严格大于 sinceID 的消息，按 id 正序；sinceID = 0 表示从头拉。
-	// token 是发起方的 JWT。返回消息列表、最后一条消息 id、是否还有更多。
+	// token 发起方的 JWT
+	// conversationID 会话 ID
+	// sinceID 基准消息 id
+	// limit 单页条数
+	// 返回消息列表、最后一条消息 id、是否还有更多。
 	ListSince(ctx context.Context, token string, conversationID, sinceID uint64, limit int32) (msgs []MessageInfo, lastID uint64, hasMore bool, err error)
 }
 
@@ -54,7 +61,7 @@ type MessageInfo struct {
 	ID             uint64
 	ConversationID uint64
 	SenderID       string
-	Type           uint8 // 1=文本 2=图片
+	Type           uint8 // 1=文本 2=图片 3=表情 4=视频
 	Content        string
 	CreatedAt      int64
 	// Status 消息状态 1=正常 2=已撤回 3=已编辑。
@@ -85,9 +92,8 @@ type Config struct {
 	// MaxConnsPerUser 单用户的连接数上限。0 = 用默认值。
 	MaxConnsPerUser int
 	// TrustProxyHeader 读 X-Forwarded-For 拿客户端 IP。
-	//
-	// 只有网关前面确实有 ingress、且客户端**不能**直连网关时才开。
-	// 开着的��候任何人都能伪造这个头绕过 IP 限流。
+	// 只有网关前面确实有 ingress、且客户端不能直连网关时才开 ——
+	// 开着的时候任何人都能伪造这个头绕过 IP 限流。
 	TrustProxyHeader bool
 }
 
@@ -122,7 +128,7 @@ type Server struct {
 // verify 握手鉴权器
 // members 会话成员缓存（为 nil 时不广播）
 // online 在线状态上报器（为 nil 时不上报）
-// logger 日志器
+// logger 日志器，为 nil 时用默认 logger
 func NewServer(cfg Config, pool *Pool, sender MessageSender, verify TokenVerifier, members *MemberCache, online *OnlineReporter, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.Default()
@@ -199,11 +205,9 @@ func (s *Server) Path() string {
 // w 响应写入器
 // r HTTP 请求
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
-	// 准入的顺序是有意的：**先限流再验 token**。
-	//
+	// 准入的顺序是有意的：先限流再验 token。
 	// 反过来（先验 token）的话，攻击者可以用一堆假 token 把验签的
 	// CPU 打满 —— 验签是 bcrypt/RSA 级别的运算，比限流贵得多。
-	// IP 限流在最外层，先把无意义的请求挡掉。
 	ip := s.clientIP(r)
 	if !s.handshake.Allow(ip) {
 		s.logger.WarnContext(r.Context(), "握手限流命中", "ip", ip)
@@ -227,8 +231,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 预留连接配额 —— 必须在 Upgrade **之前**。
-	//
+	// 预留连接配额 —— 必须在 Upgrade 之前。
 	// 反过来的话，两个并发握手都能通过「还有名额」的检查，
 	// 最后一个把总连接数顶破。
 	//
@@ -303,9 +306,8 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 }
 
 // clientIP 取调用方 IP。
-//
 // 默认从 RemoteAddr 取 —— 只有网关前面确实有 ingress、且客户端
-// 不能直连网关时，才读 X-Forwarded-For。开着的���候任何人都能
+// 不能直连网关时，才读 X-Forwarded-For。开着的時候任何人都能
 // 伪造这个头绕过 IP 限流。
 func (s *Server) clientIP(r *http.Request) string {
 	if s.cfg.TrustProxyHeader {
@@ -328,7 +330,8 @@ func (s *Server) clientIP(r *http.Request) string {
 	return "unknown"
 }
 
-// readPump 读协程：处理客户端上行帧 + 响应 pong。conn 是当前连接。
+// readPump 读协程：处理客户端上行帧 + 响应 pong。
+// conn 当前连接
 func (s *Server) readPump(conn *Connection) {
 	defer conn.Close()
 
@@ -400,7 +403,7 @@ func (s *Server) dispatchAsync(conn *Connection, fn func()) {
 
 // handleStatus 处理查在线状态请求。
 // conn 当前连接
-// frame 帧原文
+// frame 上行帧
 func (s *Server) handleStatus(conn *Connection, frame *ClientFrame) {
 	if s.presence == nil {
 		conn.Send(EncodeErrorFrame("presence unavailable", "SERVICE_UNAVAILABLE"))
@@ -431,7 +434,7 @@ func (s *Server) handleStatus(conn *Connection, frame *ClientFrame) {
 
 // handleResume 处理断线重连后的补消息：拉「X 之后有什么」按顺序推给客户端，再回结果帧。
 // conn 当前连接
-// frame 帧原文，conversation_id 是会话 id，last_message_id 是基准消息 id。
+// frame 上行帧，conversation_id 是会话 id，last_message_id 是基准消息 id。
 func (s *Server) handleResume(conn *Connection, frame *ClientFrame) {
 	if frame.ConversationID == 0 {
 		conn.Send(EncodeErrorFrame("conversation_id is required", "INVALID_ARGUMENT"))
@@ -483,7 +486,7 @@ const resumePageSize = 50
 
 // handleChat 处理客户端发来的聊天帧 —— 转发到 message 服务落库。
 // conn 当前连接
-// frame 帧原文，conversation_id 是会话 id，msg_type 是消息类型，content 是消息内容。
+// frame 上行帧，conversation_id 是会话 id，msg_type 是消息类型，content 是消息内容。
 func (s *Server) handleChat(conn *Connection, frame *ClientFrame) {
 	if frame.ConversationID == 0 {
 		conn.Send(EncodeErrorFrame("conversation_id is required", "INVALID_ARGUMENT"))
@@ -517,7 +520,8 @@ func (s *Server) handleChat(conn *Connection, frame *ClientFrame) {
 	}))
 }
 
-// writePump 写协程：唯一的写者。conn 是当前连接。
+// writePump 写协程：唯一的写者。
+// conn 当前连接
 func (s *Server) writePump(conn *Connection) {
 	ticker := time.NewTicker(s.cfg.PingInterval)
 	defer func() {
@@ -529,13 +533,11 @@ func (s *Server) writePump(conn *Connection) {
 		select {
 		case <-conn.closed:
 			return
-		// 从队列取出 payload，通过 WebSocket 发给客户端
 		case payload := <-conn.send:
 			_ = conn.conn.SetWriteDeadline(time.Now().Add(s.cfg.WriteWait))
 			if err := conn.conn.WriteMessage(websocket.TextMessage, payload); err != nil {
 				return
 			}
-		// 定期发送 Ping 帧，检测客户端是否还活着
 		case <-ticker.C:
 			// 控制层 ping：让客户端回 pong，顺便刷新读超时
 			_ = conn.conn.SetWriteDeadline(time.Now().Add(s.cfg.WriteWait))
@@ -550,7 +552,7 @@ func (s *Server) writePump(conn *Connection) {
 const maxMessageSize = 64 * 1024
 
 // HandleBroadcast 处理一条从 Redis Pub/Sub 收到的消息，推给本实例上的目标连接。
-// payload 是广播体原文，查不到会话成员就丢弃。
+// payload 广播体原文，查不到会话成员就丢弃。
 func (s *Server) HandleBroadcast(payload []byte) {
 	msg, err := DecodePublishPayload(payload)
 	if err != nil {
@@ -643,6 +645,7 @@ func (s *Server) Shutdown() {
 // NotFound 会话不存在
 // Unavailable message 服务不可用
 // 其余一律 send failed。
+// 返回给客户端的文案。
 func clientFacingSendError(err error) string {
 	if err == nil {
 		return "send failed"

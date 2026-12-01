@@ -8,28 +8,32 @@ import (
 
 // MemberFetcher 取会话成员列表（算广播目标用）。
 type MemberFetcher interface {
-	// ListConversationMembers 返回会话成员 uid 列表，conversationID 是会话 ID。
+	// ListConversationMembers 返回会话成员 uid 列表。
+	// conversationID 会话 ID
 	ListConversationMembers(ctx context.Context, conversationID uint64) ([]string, error)
 }
 
 // MemberFetcherFunc 把函数适配成 MemberFetcher。
 type MemberFetcherFunc func(ctx context.Context, conversationID uint64) ([]string, error)
 
-// ListConversationMembers 调 f，conversationID 是会话 ID。
+// ListConversationMembers 调 f。
+// conversationID 会话 ID
 func (f MemberFetcherFunc) ListConversationMembers(ctx context.Context, conversationID uint64) ([]string, error) {
 	return f(ctx, conversationID)
 }
 
 // UserConversationLister 列某用户参与的所有会话 id（问「这个人在哪些会话」）。
 type UserConversationLister interface {
-	// ListUserConversations 返回该用户参与的会话 id 列表，userID 是用户 ID。
+	// ListUserConversations 返回该用户参与的会话 id 列表。
+	// userID 用户 ID
 	ListUserConversations(ctx context.Context, userID string) ([]uint64, error)
 }
 
 // UserConversationListerFunc 把函数适配成 UserConversationLister。
 type UserConversationListerFunc func(ctx context.Context, userID string) ([]uint64, error)
 
-// ListUserConversations 调 f，userID 是用户 ID。
+// ListUserConversations 调 f。
+// userID 用户 ID
 func (f UserConversationListerFunc) ListUserConversations(ctx context.Context, userID string) ([]uint64, error) {
 	return f(ctx, userID)
 }
@@ -66,7 +70,9 @@ func NewMemberCache(fetcher MemberFetcher, ttl time.Duration) *MemberCache {
 // defaultMemberCacheTTL 成员缓存有效期。
 const defaultMemberCacheTTL = time.Minute
 
-// Get 取会话成员，conversationID 是会话 ID；命中且未过期直接返回，否则回源并缓存。
+// Get 取会话成员。
+// conversationID 会话 ID
+// 命中且未过期直接返回，否则回源并缓存。
 func (c *MemberCache) Get(ctx context.Context, conversationID uint64) ([]string, error) {
 	if c == nil || c.fetcher == nil {
 		return nil, nil
@@ -85,12 +91,10 @@ func (c *MemberCache) Get(ctx context.Context, conversationID uint64) ([]string,
 	}
 
 	// 空列表不缓存。
-	//
 	// 会话至少有一个成员，空列表只可能是回源那一刻的假象 ——
 	// 比如会话刚建、成员缓存正在回填，conversation 服务短暂返回空。
 	// 缓存下来就是整整一个 TTL（默认一分钟）广播给 nobody：
 	// 消息落了库、ack 也回了，接收方就是收不到。
-	//
 	// 不缓存的代价只是下一次广播再回源一次 —— 便宜。
 	if len(members) == 0 {
 		return members, nil
@@ -102,7 +106,8 @@ func (c *MemberCache) Get(ctx context.Context, conversationID uint64) ([]string,
 	return members, nil
 }
 
-// Invalidate 让某个会话的成员缓存失效，conversationID 是会话 ID。
+// Invalidate 让某个会话的成员缓存失效。
+// conversationID 会话 ID
 func (c *MemberCache) Invalidate(conversationID uint64) {
 	if c == nil {
 		return

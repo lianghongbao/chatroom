@@ -12,9 +12,8 @@ import (
 )
 
 // 群头像相关的 API 错误。
-//
 // 错误原因在 api/conversation/service/v1/error_reason.proto 里声明 ——
-// 跟其他域的命名风格一致，前端按 reason 字符串映射文案。
+// 前端按 reason 字符串映射文案。
 var (
 	// ErrStorageNotConfigured 对象存储没配。签发直传凭证时返回。
 	ErrStorageNotConfigured = kratoserrors.ServiceUnavailable(v1.ErrorReason_CONVERSATION_STORAGE_NOT_CONFIGURED.String(), "object storage is not configured")
@@ -33,10 +32,10 @@ var (
 )
 
 // groupAvatarDir 群头像的 object key 前缀。
-// conversationID 是会话 ID。
+// conversationID 会话 ID。
 //
-// 前缀按会话 ID 拼 —— 客户端拿着临时凭证也只能写进自己群的目录，
-// 写不进别的群。跟个人头像的 avatar/<uid>/ 是两套目录，不会混。
+// 前缀按会话 ID 拼 —— 客户端拿着临时凭证也只能写进自己群的目录，写不进别的群。
+// 跟个人头像的 avatar/<uid>/ 是两套目录，不会混。
 func groupAvatarDir(conversationID uint64) string {
 	return "group_avatar/" + strconv.FormatUint(conversationID, 10) + "/"
 }
@@ -70,8 +69,7 @@ func NewStorageOptions(client *oss.Client, s *conf.Storage) StorageOptions {
 // callerID 调用方 uid
 // conversationID 会话 ID
 // ext 文件后缀，不带点
-//
-// 返回 PostObject 表单 —— 客户端把文件 POST 到 OSS，服务端不碰文件字节。
+// 返回 (PostObject 表单, 错误) —— 客户端把文件 POST 到 OSS，服务端不碰文件字节。
 //
 // 仅群主可调用 —— 凭证本身就能往群里写文件，权限必须在这里判。
 func (uc *ConversationUsecase) GetGroupAvatarUploadToken(ctx context.Context, callerID string, conversationID uint64, ext string) (*oss.PostUploadForm, error) {
@@ -104,8 +102,7 @@ func (uc *ConversationUsecase) GetGroupAvatarUploadToken(ctx context.Context, ca
 // ctx 上下文
 // conversationID 会话 ID
 // raw 待校验的群头像地址
-//
-// 返回去掉 query 和 fragment 的干净 URL。
+// 返回 (去掉 query 和 fragment 的干净 URL, 错误)。
 //
 // 三道关：
 //  1. URL 的 host / 目录前缀 / 后缀要在白名单内

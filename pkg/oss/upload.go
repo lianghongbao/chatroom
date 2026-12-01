@@ -8,7 +8,7 @@ import (
 
 // 上传策略错误。
 //
-// 这一层的错误是**框架级**的 —— 各服务把自己的错误映射成自己的 API 错误原因
+// 这一层的错误是框架级的 —— 各服务把自己的错误映射成自己的 API 错误原因
 // （见各域 error_reason.proto），业务代码不该直接用这里的错误当 API 响应。
 var (
 	// ErrUploadExtNotAllowed 后缀不在白名单内。
@@ -27,8 +27,8 @@ var (
 
 // UploadPolicy 一类上传对象的策略。
 //
-// 用户头像、群头像的差别只有「存哪个目录」和「谁能改」——
-// 后者由各服务自己的业务规则管，这里只管前者加上传相关的共性约束。
+// 用户头像、群头像的差别只有「存哪个目录」和「谁能改」—— 后者由各服务自己的业务
+// 规则管，这里只管前者加上传相关的共性约束。
 type UploadPolicy struct {
 	// Dir object key 的目录前缀，末尾带斜杠，如 "avatar/uuid7/"。
 	//
@@ -44,9 +44,9 @@ type UploadPolicy struct {
 
 // Uploader 按策略签发直传凭证并校验对象地址。
 //
-// 它把「签发表单 + 校验地址」两件事放在一起，因为两边必须用**同一套**
-// 目录前缀和后缀白名单 —— 签发时放宽、校验时收紧会留下能写不能用的凭证；
-// 反过来则是能通过校验但写不进去的地址。
+// 它把「签发表单 + 校验地址」两件事放在一起，因为两边必须用同一套目录前缀和
+// 后缀白名单 —— 签发时放宽、校验时收紧会留下能写不能用的凭证；反过来则是能通过
+// 校验但写不进去的地址。
 type Uploader struct {
 	// client OSS 客户端。nil 表示对象存储没配，上传功能关闭。
 	client *Client
@@ -60,6 +60,7 @@ type Uploader struct {
 // client OSS 客户端，为 nil 时返回的 Uploader 不可用
 // policy 上传策略
 // allowedHosts 额外允许的 host（CDN 域名等），允许没有 scheme
+// 返回 Uploader。
 //
 // 返回的 Uploader 在 client 为 nil 时仍可用，但所有签发 / 校验方法都返回错误。
 func NewUploader(client *Client, policy UploadPolicy, allowedHosts []string) *Uploader {
@@ -78,6 +79,7 @@ func NewUploader(client *Client, policy UploadPolicy, allowedHosts []string) *Up
 // appendHost 从 URL 里取出 host 并追加到列表。
 // list 已有 host 列表
 // raw URL 原文，允许没有 scheme
+// 返回追加后的列表。
 func appendHost(list []string, raw string) []string {
 	if raw == "" {
 		return list
@@ -113,6 +115,7 @@ func (u *Uploader) Policy() UploadPolicy {
 // IssueUploadForm 签发一次直传表单。
 // ctx 上下文
 // ext 文件后缀，不带点
+// 返回 (直传表单, 错误)。
 //
 // 返回的表单里 key 前缀已经锁死在 policy.Dir —— 客户端改不了。
 func (u *Uploader) IssueUploadForm(ctx context.Context, ext string) (*PostUploadForm, error) {
@@ -146,8 +149,7 @@ func (u *Uploader) IssueUploadForm(ctx context.Context, ext string) (*PostUpload
 // ValidateURL 校验一个地址是不是本系统签发过的对象地址，并确认对象真的存在。
 // ctx 上下文
 // raw 待校验的地址
-//
-// 返回去掉 query 和 fragment 的干净 URL。
+// 返回 (去掉 query 和 fragment 的干净 URL, 错误)。
 //
 // 三道关：
 //  1. URL 的 host / 目录前缀 / 后缀要在白名单内
@@ -180,9 +182,9 @@ func (u *Uploader) ValidateURL(ctx context.Context, raw string) (string, error) 
 
 // ValidateURLFormat 只校验地址格式，不确认对象是否存在。
 // raw 待校验的地址
+// 返回 (干净 URL, 错误)。
 //
-// 用于已经落库的历史数据 —— 那时候没做存在性校验，
-// 不能因为对象已被清理就判非法。
+// 用于已经落库的历史数据 —— 那时候没做存在性校验，不能因为对象已被清理就判非法。
 func (u *Uploader) ValidateURLFormat(raw string) (string, error) {
 	if !u.Available() {
 		return "", ErrUploadNotConfigured
@@ -200,16 +202,15 @@ func (u *Uploader) ValidateURLFormat(raw string) (string, error) {
 
 // contentTypes 返回允许的 MIME 类型。
 //
-// 后缀白名单挡的是文件名，content-type 挡的是真实内容 ——
-// 改后缀骗过去的文件在这里会被拦下。
+// 后缀白名单挡的是文件名，content-type 挡的是真实内容 —— 改后缀骗过去的文件在
+// 这里会被拦下。
 func (u *Uploader) contentTypes() []string {
 	return ContentTypesByExt(u.policy.AllowedExts)
 }
 
 // ContentTypesByExt 把后缀白名单映射成 MIME 类型白名单。
 // exts 后缀白名单
-//
-// 返回 nil 表示不限定 content-type。
+// 返回 MIME 类型白名单；nil 表示不限定 content-type。
 func ContentTypesByExt(exts []string) []string {
 	if len(exts) == 0 {
 		return nil

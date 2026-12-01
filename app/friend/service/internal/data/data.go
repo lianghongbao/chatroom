@@ -26,7 +26,8 @@ var ProviderSet = wire.NewSet(
 	NewHealthChecker,
 )
 
-// NewRedisCmdable 暴露共享的 redis.Cmdable。d 是数据层实例。
+// NewRedisCmdable 暴露共享的 redis.Cmdable。
+// d 数据层实例
 func NewRedisCmdable(d *Data) redis.Cmdable {
 	return d.Redis()
 }
@@ -39,8 +40,9 @@ type Data struct {
 	rdb   *redis.Client
 }
 
-// NewData 打开 db / redis 客户端，返回客户端与清理函数。
-// c 是数据层配置；Redis 缺配置时 rdb 为 nil，下游降级。
+// NewData 打开 db / redis 客户端。
+// c 数据层配置
+// 返回 (客户端, 清理函数, 错误)。Redis 缺配置时 rdb 为 nil，下游降级。
 func NewData(c *conf.Data) (*Data, func(), error) {
 	dc := c.GetDatabase()
 	if dc == nil {
@@ -64,8 +66,8 @@ func NewData(c *conf.Data) (*Data, func(), error) {
 	if dc.GetDebug() {
 		db = db.Debug()
 	}
-	// 表结构对齐：ent 比对现状，只发必要的 ALTER TABLE，把库对齐到本服务
-	// ent schema 定义的形状。增量而非重建。
+	// 表结构对齐：ent 比对现状，只发必要的 ALTER TABLE，增量对齐到本服务
+	// ent schema 定义的形状，不重建。
 	if dc.GetAutoMigrate() {
 		// WithForeignKeys(false) —— 不建外键约束。引用完整性靠应用层保证。
 		if err := db.Schema.Create(context.Background(), schema.WithForeignKeys(false)); err != nil {
@@ -113,7 +115,7 @@ func (d *Data) Redis() redis.Cmdable {
 }
 
 // durationOf 把 proto duration 转成 time.Duration。
-// d 是 proto 里的时长。
+// d proto 里的时长
 func durationOf(d *durationpb.Duration) time.Duration {
 	if d == nil {
 		return 0

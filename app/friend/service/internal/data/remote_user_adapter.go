@@ -13,15 +13,16 @@ type FriendAdapter struct {
 	cli RemoteUserClient
 }
 
-// NewFriendAdapter 构造 FriendAdapter。cli 是下游客户端。
+// NewFriendAdapter 构造 FriendAdapter。
+// cli 下游客户端
 func NewFriendAdapter(cli RemoteUserClient) *FriendAdapter {
 	return &FriendAdapter{cli: cli}
 }
 
 // FetchProfiles 把 GetFriendProfiles 结果折成 []*biz.FriendProfile。
-// callerID 调用方
-// ids 目标 uid 列表
+// ctx 上下文，callerID 调用方，ids 目标 uid 列表
 // 整批 err 透传，由 biz 走降级。
+// 返回 (好友资料列表, 错误)。
 func (a *FriendAdapter) FetchProfiles(ctx context.Context, callerID string, ids []string) ([]*biz.FriendProfile, error) {
 	if a == nil || a.cli == nil {
 		return nil, nil

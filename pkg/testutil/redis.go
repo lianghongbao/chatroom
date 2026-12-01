@@ -21,6 +21,11 @@ func RedisAddr() string {
 }
 
 // NewRedis 构造一个接测试 Redis 的客户端。用 DB 15，Redis 不可达时 skip。
+//
+// 注意 Pub/Sub 不按 DB 隔离 —— DB 15 只隔离 KV，频道名才是跨包串扰的隔离手段。
+//
+// t 测试句柄
+// 返回 Redis 客户端。
 func NewRedis(t *testing.T) *redis.Client {
 	t.Helper()
 

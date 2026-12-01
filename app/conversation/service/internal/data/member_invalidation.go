@@ -16,8 +16,8 @@ type MemberInvalidationPublisher struct {
 }
 
 // NewMemberInvalidationPublisher 构造 publisher。
-// d 是 data 客户端
-// Redis 不可用时返 nil。
+// d data 客户端
+// 返回 (*MemberInvalidationPublisher, 无)。Redis 不可用时返 nil。
 func NewMemberInvalidationPublisher(d *Data) *MemberInvalidationPublisher {
 	if d == nil || d.Redis() == nil {
 		return nil
@@ -25,7 +25,10 @@ func NewMemberInvalidationPublisher(d *Data) *MemberInvalidationPublisher {
 	return &MemberInvalidationPublisher{rdb: d.Redis()}
 }
 
-// Publish 通知「会话 X 的成员变了」。conversationID 是会话 ID。
+// Publish 通知「会话 X 的成员变了」。
+// ctx 上下文
+// conversationID 会话 ID
+// 返回 (错误, 无)。
 func (p *MemberInvalidationPublisher) Publish(ctx context.Context, conversationID uint64) error {
 	if p == nil || p.rdb == nil {
 		return nil

@@ -23,12 +23,13 @@ import (
 var ProviderSet = wire.NewSet(NewData, NewRedisCmdable, NewRedisClient, NewConversationRepo, NewConversationAdapter, NewRemoteUserClient, NewMemberInvalidationPublisher, NewReadReceiptRepo, NewHealthChecker)
 
 // NewRedisCmdable 暴露共享的 redis.Cmdable。
-// d 是 data 客户端。
+// d data 客户端
 func NewRedisCmdable(d *Data) redis.Cmdable {
 	return d.Redis()
 }
 
 // NewRedisClient 暴露共享的 *redis.Client。PSubscribe 只在具体类型上有，redis.Cmdable 不含订阅方法。
+// d data 客户端
 func NewRedisClient(d *Data) *redis.Client {
 	return d.RedisClient()
 }
@@ -43,8 +44,9 @@ type Data struct {
 	rdb   *redis.Client
 }
 
-// NewData 打开 db / redis 客户端，返回客户端与清理函数。c 是本服务的 data 配置段。
-// Redis 缺配置时 rdb 为 nil，下游降级。
+// NewData 打开 db / redis 客户端，返回客户端与清理函数。
+// c 本服务的 data 配置段
+// 返回 (*Data, 清理函数, 错误)。Redis 缺配置时 rdb 为 nil，下游降级。
 func NewData(c *conf.Data) (*Data, func(), error) {
 	dc := c.GetDatabase()
 	if dc == nil {
@@ -68,8 +70,8 @@ func NewData(c *conf.Data) (*Data, func(), error) {
 	if dc.GetDebug() {
 		db = db.Debug()
 	}
-	// 表结构对齐：ent 比对现状，只发必要的 ALTER TABLE（加列 / 改列宽 /
-	// 补索引），把库对齐到本服务 ent schema 定义的形状。增量而非重建。
+	// 表结构对齐：ent 比对现状，只发必要的 ALTER TABLE（加列 / 改列宽 / 补索引），
+	// 把库对齐到本服务 ent schema 定义的形状。增量而非重建。
 	if dc.GetAutoMigrate() {
 		// WithForeignKeys(false) —— 不建外键约束。引用完整性靠应用层保证：
 		// 会话成员行由 repo 在同一个事务里跟着会话一起写 / 删。
@@ -128,7 +130,7 @@ func (d *Data) RedisClient() *redis.Client {
 }
 
 // durationOf 把 proto duration 转成 time.Duration。
-// d 是 proto 时长。
+// d proto 时长
 func durationOf(d *durationpb.Duration) time.Duration {
 	if d == nil {
 		return 0

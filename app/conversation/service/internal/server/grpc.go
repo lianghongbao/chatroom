@@ -18,6 +18,7 @@ import (
 // obs 观测能力
 // store token 黑名单查询器
 // svc 会话服务
+// 返回 (*grpc.Server, 无)。
 func NewGRPCServer(c *conf.Server, ac *conf.Auth, obs *observability.Provider, store middleware.TokenChecker, svc *service.ConversationService) *grpc.Server {
 	mws := []kmiddleware.Middleware{
 		recovery.Recovery(),

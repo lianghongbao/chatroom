@@ -14,6 +14,7 @@ import (
 // NewClient 用 storage 配置段构造 OSS 客户端。
 // s storage 配置段
 // logger 日志器，用于记录降级原因
+// 返回 (*oss.Client, 无)。
 //
 // 配置不完整（缺 bucket / region / role_arn / AK / SK）时返 nil ——
 // 对象存储是可选能力，没配就关掉群头像上传，不影响服务的其他功能。

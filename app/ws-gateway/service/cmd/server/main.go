@@ -49,16 +49,16 @@ func init() {
 // logger 带服务属性的 logger
 // hs HTTP server
 // lc 网关的后台任务（Redis 订阅 / 空闲连接清理）
-// reg nacos 注册器
+// reg nacos 注册器，为 nil 时不注册
 // regCfg registry 配置段，用于读 ServiceName
 // obs 观测能力，用于停机时关 exporter
 func newApp(
 	logger *slog.Logger,
 	hs *http.Server,
-	lc *gateway.Lifecycle, // 网关的后台任务（Redis 订阅 / 空闲连接清理）
-	reg registry.Registrar, // 用于 kratos.Registrar(reg)
-	regCfg *conf.Registry, // 用于读 ServiceName
-	obs *observability.Provider, // 用于关掉 exporter
+	lc *gateway.Lifecycle,
+	reg registry.Registrar,
+	regCfg *conf.Registry,
+	obs *observability.Provider,
 ) *kratos.App {
 	// ServiceName 优先级：配置覆盖 build flag。
 	name := Name

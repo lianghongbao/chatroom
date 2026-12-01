@@ -52,10 +52,7 @@ type MessageData struct {
 	Content        string `json:"content"`
 	CreatedAt      int64  `json:"created_at"`
 	// Status 消息状态 1=正常 2=已撤回 3=已编辑。与 message 服务的枚举对齐。
-	//
-	// 撤回和编辑都走**同一个** message 帧广播出去 —— 客户端按
-	// message_id 找到本地那条消息，改成对应状态。单独开一个 revoke 帧
-	// 会让客户端多一套分支，消息列表里还容易漏处理。
+	// 撤回和编辑走同一个 message 帧 —— 客户端按 message_id 找到本地那条消息改状态。
 	Status uint8 `json:"status,omitempty"`
 	// RevokedAt 撤回时间（Unix 秒）。0 表示没撤回。
 	RevokedAt int64 `json:"revoked_at,omitempty"`
@@ -125,25 +122,29 @@ func EncodeOnlineFrame(userID string, online bool) []byte {
 	return b
 }
 
-// EncodeMessageFrame 编一个消息帧。d 是消息内容。
+// EncodeMessageFrame 编一个消息帧。
+// d 消息载荷
 func EncodeMessageFrame(d *MessageData) []byte {
 	b, _ := EncodeServerFrame(FrameMessage, d)
 	return b
 }
 
-// EncodeAckFrame 编一个 ack 帧。d 是落库后的消息 id 与时间。
+// EncodeAckFrame 编一个 ack 帧。
+// d 落库后的消息 id 与时间
 func EncodeAckFrame(d *AckData) []byte {
 	b, _ := EncodeServerFrame(FrameAck, d)
 	return b
 }
 
-// EncodeResumeResultFrame 编一个断线重连结果帧。d 是补消息的结果。
+// EncodeResumeResultFrame 编一个断线重连结果帧。
+// d 补消息的结果
 func EncodeResumeResultFrame(d *ResumeData) []byte {
 	b, _ := EncodeServerFrame(FrameResumeResult, d)
 	return b
 }
 
-// DecodeClientFrame 解析客户端上行帧。payload 是原始帧内容。
+// DecodeClientFrame 解析客户端上行帧。
+// payload 原始帧内容
 func DecodeClientFrame(payload []byte) (*ClientFrame, error) {
 	var f ClientFrame
 	if err := json.Unmarshal(payload, &f); err != nil {
@@ -152,7 +153,8 @@ func DecodeClientFrame(payload []byte) (*ClientFrame, error) {
 	return &f, nil
 }
 
-// messageChannel 会话对应的 Pub/Sub 频道名。conversationID 是会话 ID。
+// messageChannel 会话对应的 Pub/Sub 频道名。
+// conversationID 会话 ID
 func messageChannel(conversationID uint64) string {
 	return keys.MessageChannel(conversationID)
 }

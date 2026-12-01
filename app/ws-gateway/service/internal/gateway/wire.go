@@ -50,7 +50,6 @@ type GatewayConfig struct {
 }
 
 // NewGatewayConfig 返回默认配置。
-//
 // 准入限制的参数从环境变量读 —— 它们是网关独有的运维旋钮，
 // 跟业务参数（conf proto 里的）不是一回事。调参不用改代码重新打镜像。
 func NewGatewayConfig() GatewayConfig {
@@ -131,7 +130,8 @@ func NewDependencies(rdb redis.Cmdable, members MemberFetcher, cfg GatewayConfig
 	}
 }
 
-// NewMemberCacheFromDependencies 暴露依赖包里的成员缓存。deps 是依赖包。
+// NewMemberCacheFromDependencies 暴露依赖包里的成员缓存。
+// deps 依赖包
 func NewMemberCacheFromDependencies(deps *Dependencies) *MemberCache {
 	return deps.Members
 }
@@ -143,7 +143,7 @@ func NewMemberCacheFromDependencies(deps *Dependencies) *MemberCache {
 // verify 握手鉴权器
 // convs 「列某用户参与的所有会话」的能力
 // lister 增量拉消息的能力
-// logger 日志器
+// logger 日志器，为 nil 时用默认 logger
 func NewServerFromConfig(cfg GatewayConfig, deps *Dependencies, sender MessageSender, verify TokenVerifier, convs UserConversationLister, lister MessageLister, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.Default()

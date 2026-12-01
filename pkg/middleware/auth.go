@@ -78,10 +78,13 @@ type AuthInfo struct {
 
 // Server 返回 JWT 鉴权中间件。
 // secret 签名密钥
-// issuer 签发方
-// store token 黑名单查询器
+// issuer 签发方，空时用 defaultIssuer
+// store token 黑名单查询器，为 nil 时不查黑名单
 // opts 解析选项
-// 流程：parse → verify → 黑名单 → 写 ctx。生效范围由调用方用 selector 圈定。
+// 返回中间件。
+//
+// 流程：parse → verify → 黑名单 → 写 ctx。生效范围由调用方用 selector 圈定 ——
+// selector 的语义是「匹配上才执行」，要圈白名单得取反。
 func Server(secret, issuer string, store TokenChecker, opts ...Option) middleware.Middleware {
 	o := &options{signingMethod: jwtv5.SigningMethodHS256}
 	for _, opt := range opts {
@@ -126,8 +129,12 @@ func Server(secret, issuer string, store TokenChecker, opts ...Option) middlewar
 // InternalTokenHeader 内部凭证的请求头名
 const InternalTokenHeader = "X-Internal-Token"
 
-// InternalServer 校验服务间内部凭证（X-Internal-Token 头）。secret 为空时受管辖的端点一律 403。
-// 管辖范围由调用方用 selector 圈定。
+// InternalServer 校验服务间内部凭证（X-Internal-Token 头）。
+// secret 内部凭证，为空时受管辖的端点一律 403
+// 返回中间件。
+//
+// 管辖范围由调用方用 selector 圈定 —— selector 的语义是「匹配上才执行」，
+// 要圈白名单得取反。
 func InternalServer(secret string) middleware.Middleware {
 	return func(next middleware.Handler) middleware.Handler {
 		return func(ctx context.Context, req any) (any, error) {
@@ -156,6 +163,8 @@ func InternalServer(secret string) middleware.Middleware {
 // OpInList 判断 operation 是否命中列表。
 // operation operation 名
 // list 候选列表
+// 返回是否命中。
+//
 // 精确匹配或前缀匹配。
 func OpInList(operation string, list []string) bool {
 	for _, s := range list {
@@ -169,7 +178,9 @@ func OpInList(operation string, list []string) bool {
 	return false
 }
 
-// bearerToken 提取 Bearer token。h 是请求头。
+// bearerToken 提取 Bearer token。
+// h 请求头原文
+// 返回 token 原文；不是 Bearer 格式时返空串。
 func bearerToken(h string) string {
 	const prefix = "bearer "
 	if len(h) <= len(prefix) {
@@ -187,6 +198,7 @@ type authKey struct{}
 // NewContext 把鉴权信息写入 ctx。
 // ctx 上下文
 // info 鉴权信息
+// 返回带鉴权信息的上下文。
 func NewContext(ctx context.Context, info AuthInfo) context.Context {
 	return context.WithValue(ctx, authKey{}, info)
 }
@@ -209,11 +221,11 @@ func ExpFromContext(ctx context.Context) (time.Time, bool) {
 	return v.Exp, ok && !v.Exp.IsZero()
 }
 
-// VerifyAccessToken 校验 access token 返 (uid, jti, exp)。
+// VerifyAccessToken 校验 access token。
 // raw token 原文
 // secret 签名密钥
 // issuer 签发方
-// 不查黑名单。
+// 返回 (uid, jti, exp, 错误)。不查黑名单。
 func VerifyAccessToken(raw, secret, issuer string) (uid string, jti string, exp time.Time, err error) {
 	claims, err := verifyAccess(raw, secret, issuer, jwtv5.SigningMethodHS256, nil)
 	if err != nil {
@@ -222,10 +234,11 @@ func VerifyAccessToken(raw, secret, issuer string) (uid string, jti string, exp 
 	return claims.UID, claims.JTI, claims.Exp, nil
 }
 
-// ParseRefreshToken 解析 refresh token 返 (uid, jti, exp)。
+// ParseRefreshToken 解析 refresh token。
 // raw token 原文
 // secret 签名密钥
 // issuer 签发方
+// 返回 (uid, jti, exp, 错误)。
 func ParseRefreshToken(raw, secret, issuer string) (uid string, jti string, exp time.Time, err error) {
 	return parseRefresh(raw, secret, issuer)
 }
@@ -278,6 +291,7 @@ func parseRefresh(raw, secret, issuer string) (string, string, time.Time, error)
 // issuer 签发方
 // method 签名算法
 // parserOpts parser 选项
+// 返回 (鉴权信息, 错误)。
 func verifyAccess(raw, secret, issuer string, method jwtv5.SigningMethod, parserOpts []jwtv5.ParserOption) (*AuthInfo, error) {
 	tok, err := jwtv5.Parse(raw, func(t *jwtv5.Token) (any, error) {
 		if t.Method.Alg() != method.Alg() {
@@ -318,7 +332,8 @@ func verifyAccess(raw, secret, issuer string, method jwtv5.SigningMethod, parser
 }
 
 // claimToUID 从 sub claim 取 uid。
-// v 是 claim 原文。
+// v claim 原文
+// 返回 (uid, 错误)。
 func claimToUID(v any) (string, error) {
 	s, ok := v.(string)
 	if !ok || s == "" {

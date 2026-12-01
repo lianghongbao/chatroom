@@ -17,7 +17,7 @@ type MembershipAdapter struct {
 }
 
 // NewMembershipAdapter 注入 RemoteConversationClient。
-// cli 为 nil 时 IsMember 返错误。
+// cli 远程客户端，为 nil 时 IsMember 返错误。
 func NewMembershipAdapter(cli RemoteConversationClient) *MembershipAdapter {
 	return &MembershipAdapter{cli: cli}
 }
@@ -38,7 +38,7 @@ type UnreadAdapter struct {
 }
 
 // NewUnreadAdapter 注入 RemoteConversationClient。
-// cli 为 nil 时所有方法返错误。
+// cli 远程客户端，为 nil 时所有方法返错误。
 func NewUnreadAdapter(cli RemoteConversationClient) *UnreadAdapter {
 	return &UnreadAdapter{cli: cli}
 }
@@ -74,7 +74,8 @@ func (a *UnreadAdapter) ClearUnread(ctx context.Context, conversationID uint64, 
 	return a.cli.ClearUnread(ctx, conversationID, userID)
 }
 
-// ListUnread 查某用户在所有会话的未读数。userID 是用户 ID。
+// ListUnread 查某用户在所有会话的未读数。
+// userID 用户 ID
 func (a *UnreadAdapter) ListUnread(ctx context.Context, userID string) (map[uint64]uint32, error) {
 	if a == nil || a.cli == nil {
 		return nil, errNoRemoteConversation
@@ -88,12 +89,13 @@ type MembersAdapter struct {
 }
 
 // NewMembersAdapter 注入 RemoteConversationClient。
-// cli 为 nil 时 ListConversationMembers 返错误。
+// cli 远程客户端，为 nil 时 ListConversationMembers 返错误。
 func NewMembersAdapter(cli RemoteConversationClient) *MembersAdapter {
 	return &MembersAdapter{cli: cli}
 }
 
-// ListConversationMembers 列出会话的全部成员。conversationID 是会话 ID。
+// ListConversationMembers 列出会话的全部成员。
+// conversationID 会话 ID
 func (a *MembersAdapter) ListConversationMembers(ctx context.Context, conversationID uint64) ([]string, error) {
 	if a == nil || a.cli == nil {
 		return nil, errNoRemoteConversation
@@ -107,12 +109,13 @@ type MemberListerAdapter struct {
 }
 
 // NewMemberListerAdapter 注入 RemoteConversationClient。
-// cli 为 nil 时 ListConversationMembers 返错误。
+// cli 远程客户端，为 nil 时 ListConversationMembers 返错误。
 func NewMemberListerAdapter(cli RemoteConversationClient) *MemberListerAdapter {
 	return &MemberListerAdapter{cli: cli}
 }
 
-// ListConversationMembers 列出会话的全部成员。conversationID 是会话 ID。
+// ListConversationMembers 列出会话的全部成员。
+// conversationID 会话 ID
 func (a *MemberListerAdapter) ListConversationMembers(ctx context.Context, conversationID uint64) ([]string, error) {
 	if a == nil || a.cli == nil {
 		return nil, errNoRemoteConversation
@@ -126,12 +129,13 @@ type UserConversationListerAdapter struct {
 }
 
 // NewUserConversationListerAdapter 注入 RemoteConversationClient。
-// cli 为 nil 时 ListUserConversations 返错误。
+// cli 远程客户端，为 nil 时 ListUserConversations 返错误。
 func NewUserConversationListerAdapter(cli RemoteConversationClient) *UserConversationListerAdapter {
 	return &UserConversationListerAdapter{cli: cli}
 }
 
-// ListUserConversations 列某用户参与的所有会话 id。userID 是用户 ID。
+// ListUserConversations 列某用户参与的所有会话 id。
+// userID 用户 ID
 func (a *UserConversationListerAdapter) ListUserConversations(ctx context.Context, userID string) ([]uint64, error) {
 	if a == nil || a.cli == nil {
 		return nil, errNoRemoteConversation

@@ -24,8 +24,10 @@ func NewMembershipAdapter(cli RemoteConversationClient) *MembershipAdapter {
 }
 
 // IsMember 查该用户是不是会话成员。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 用户 ID
+//
 // err 透传给 biz，由 biz 决定拒绝。
 func (a *MembershipAdapter) IsMember(ctx context.Context, conversationID uint64, userID string) (bool, error) {
 	if a == nil || a.cli == nil {
@@ -45,6 +47,7 @@ func NewUnreadAdapter(cli RemoteConversationClient) *UnreadAdapter {
 }
 
 // GetUnread 查某成员的会话级未读数。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 用户 ID
 func (a *UnreadAdapter) GetUnread(ctx context.Context, conversationID uint64, userID string) (uint32, error) {
@@ -55,6 +58,7 @@ func (a *UnreadAdapter) GetUnread(ctx context.Context, conversationID uint64, us
 }
 
 // IncUnread 给某成员的会话级未读数加 delta，返回更新后的值。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 成员 uid
 // delta 增量
@@ -66,6 +70,7 @@ func (a *UnreadAdapter) IncUnread(ctx context.Context, conversationID uint64, us
 }
 
 // IncUnreadBatch 给一批成员的会话级未读数加 delta。
+// ctx 上下文
 // conversationID 会话 ID
 // userIDs 成员 ID 列表
 // delta 增量
@@ -77,6 +82,7 @@ func (a *UnreadAdapter) IncUnreadBatch(ctx context.Context, conversationID uint6
 }
 
 // ClearUnread 把未读数清零，返回清零后的值。
+// ctx 上下文
 // conversationID 会话 ID
 // userID 用户 ID
 func (a *UnreadAdapter) ClearUnread(ctx context.Context, conversationID uint64, userID string) (uint32, error) {
@@ -86,7 +92,9 @@ func (a *UnreadAdapter) ClearUnread(ctx context.Context, conversationID uint64, 
 	return a.cli.ClearUnread(ctx, conversationID, userID)
 }
 
-// ListUnread 查某 uid 在所有会话的未读数。userID 是用户 ID。
+// ListUnread 查某 uid 在所有会话的未读数。
+// ctx 上下文
+// userID 用户 ID
 func (a *UnreadAdapter) ListUnread(ctx context.Context, userID string) (map[uint64]uint32, error) {
 	if a == nil || a.cli == nil {
 		return nil, errNoRemoteConversation
@@ -104,7 +112,9 @@ func NewMembersAdapter(cli RemoteConversationClient) *MembersAdapter {
 	return &MembersAdapter{cli: cli}
 }
 
-// ListConversationMembers 列出会话的全部成员。conversationID 是会话 ID。
+// ListConversationMembers 列出会话的全部成员。
+// ctx 上下文
+// conversationID 会话 ID
 func (a *MembersAdapter) ListConversationMembers(ctx context.Context, conversationID uint64) ([]string, error) {
 	if a == nil || a.cli == nil {
 		return nil, errNoRemoteConversation
@@ -122,7 +132,9 @@ func NewMemberListerAdapter(cli RemoteConversationClient) *MemberListerAdapter {
 	return &MemberListerAdapter{cli: cli}
 }
 
-// ListConversationMembers 列出会话的全部成员。conversationID 是会话 ID。
+// ListConversationMembers 列出会话的全部成员。
+// ctx 上下文
+// conversationID 会话 ID
 func (a *MemberListerAdapter) ListConversationMembers(ctx context.Context, conversationID uint64) ([]string, error) {
 	if a == nil || a.cli == nil {
 		return nil, errNoRemoteConversation
@@ -140,7 +152,9 @@ func NewUserConversationListerAdapter(cli RemoteConversationClient) *UserConvers
 	return &UserConversationListerAdapter{cli: cli}
 }
 
-// ListUserConversations 列某用户参与的所有会话 id。userID 是用户 ID。
+// ListUserConversations 列某用户参与的所有会话 id。
+// ctx 上下文
+// userID 用户 ID
 func (a *UserConversationListerAdapter) ListUserConversations(ctx context.Context, userID string) ([]uint64, error) {
 	if a == nil || a.cli == nil {
 		return nil, errNoRemoteConversation
@@ -159,6 +173,7 @@ func NewReadReceiptAdapter(cli RemoteConversationClient) *ReadReceiptAdapter {
 }
 
 // MarkRead 记录「某成员读到了某条消息」，返回新增的回执条数。
+// ctx 上下文
 // conversationID 会话 ID
 // upToMessageID 读到哪条为止（含）
 // userID 读的人 uid
@@ -170,8 +185,9 @@ func (a *ReadReceiptAdapter) MarkRead(ctx context.Context, conversationID, upToM
 }
 
 // ListReadMessageIDs 列某成员在某会话里读过的消息 id。
+// ctx 上下文
 // conversationID 会话 ID
-// userID 用户 id
+// userID 用户 ID
 func (a *ReadReceiptAdapter) ListReadMessageIDs(ctx context.Context, conversationID uint64, userID string) ([]uint64, error) {
 	if a == nil || a.cli == nil {
 		return nil, errNoRemoteConversation
@@ -180,6 +196,7 @@ func (a *ReadReceiptAdapter) ListReadMessageIDs(ctx context.Context, conversatio
 }
 
 // ListReceipts 列读了某条消息的成员。
+// ctx 上下文
 // conversationID 会话 ID
 // messageID 消息 id
 func (a *ReadReceiptAdapter) ListReceipts(ctx context.Context, conversationID, messageID uint64) ([]biz.ReadReceipt, error) {

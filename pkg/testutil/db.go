@@ -20,7 +20,11 @@ type DB struct {
 }
 
 // NewDB 建一个临时库，跑完自动 DROP。每个用例一个独立库。
+//
 // root DSN 形如 `root:pass@tcp(host:port)/?args`（不带库名），没设置就 skip。
+//
+// t 测试句柄
+// 返回测试库句柄。
 func NewDB(t *testing.T) *DB {
 	t.Helper()
 
@@ -60,6 +64,7 @@ func NewDB(t *testing.T) *DB {
 // InjectDBName 把 root DSN（无库名或库名为空）拼上具体库名。
 // rootDSN root 连接串
 // name 目标库名
+// 返回带库名的 DSN。
 func InjectDBName(rootDSN, name string) string {
 	for i := 0; i < len(rootDSN); i++ {
 		if rootDSN[i] == '/' {

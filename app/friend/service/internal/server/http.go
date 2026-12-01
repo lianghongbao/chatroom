@@ -24,6 +24,7 @@ import (
 // store token 黑名单查询
 // svc 业务实现
 // checker 就绪检查器，探依赖决定能否接流量
+// 返回 HTTP server。
 func NewHTTPServer(c *conf.Server, ac *conf.Auth, obs *observability.Provider, store middleware.TokenChecker, svc *service.FriendService, checker *health.Checker) *khttp.Server {
 	mws := []kmiddleware.Middleware{
 		recovery.Recovery(),

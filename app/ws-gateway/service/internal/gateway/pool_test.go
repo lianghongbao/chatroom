@@ -192,10 +192,10 @@ func TestPool_All(t *testing.T) {
 // TestPool_All_NoDeadlockWithPendingWriter All() 在有写者排队时不能死锁。
 //
 // All() 持读锁后调 Total()，而 Total() 会再取一次读锁 ——
-// Go 的 RWMutex 不允许**同一 goroutine 递归**读锁：
+// Go 的 RWMutex 不允许同一 goroutine 递归读锁：
 // 写者优先，有写者排队时第二次 RLock 永久阻塞。
 //
-// 复现条件很挑：必须让写者在 All() 内部第二次取锁**之前**就进入排队队列。
+// 复现条件很挑：必须让写者在 All() 内部第二次取锁之前就进入排队队列。
 // 构造方式：先起一个写者让它持锁，再起第二个写者排队，
 // 然后让 All() 的 goroutine 去取读锁 —— 它能拿到（第一个写者还没释放），
 // 但 Total() 的第二次读锁会被卡在排队的写者后面。

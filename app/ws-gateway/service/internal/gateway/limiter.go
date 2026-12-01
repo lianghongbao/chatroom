@@ -37,7 +37,7 @@ const (
 // handshakeLimiter 单 IP 的握手限流器 —— 内存令牌桶。
 //
 // 为什么不用 Redis 令牌桶（pkg/limiter）：
-// 握手限流要跟「连接数上限」配合，而连接数是**单实例**的资源 ——
+// 握手限流要跟「连接数上限」配合，而连接数是单实例的资源 ——
 // 连接活在这个进程的内存里。放进 Redis 反而会出事：
 // 限流额度变成全集群共享，但连接还是各算各的，限流跟不上实际压力。
 // 内存桶的限制是「本实例的连接数」，两者粒度一致。
@@ -62,7 +62,7 @@ type handshakeLimiter struct {
 type ipBucket struct {
 	// tokens 剩余令牌数。
 	tokens float64
-	// last ��次补充令牌的时间。
+	// last 上次补充令牌的时间。
 	last time.Time
 }
 
@@ -103,7 +103,6 @@ func (l *handshakeLimiter) Allow(ip string) bool {
 		l.buckets[ip] = b
 	}
 
-	// 补充令牌。
 	elapsed := now.Sub(b.last).Seconds()
 	if elapsed > 0 {
 		b.tokens += elapsed * l.rate
@@ -121,7 +120,6 @@ func (l *handshakeLimiter) Allow(ip string) bool {
 }
 
 // gc 清理长时间没活动的桶。调用方必须已持有锁。
-//
 // 不清理的话，每个来过的 IP 都留一条记录 ——
 // 攻击者轮换源 IP 就能把内存吃光，限流器自己成了攻击面。
 func (l *handshakeLimiter) gc(now time.Time) {
@@ -149,8 +147,7 @@ var (
 )
 
 // connectionLimiter 连接数配额 —— 单实例的总连接数 + 单用户的连接数。
-//
-// 配额是**原子预留**的：先占名额，再做 Upgrade。
+// 配额是原子预留的：先占名额，再做 Upgrade。
 // Upgrade 失败必须把名额还回去 —— 否则一次失败的握手
 // 就永久占掉一个名额，攻击者用假 token 就能把配额耗光。
 type connectionLimiter struct {
@@ -182,7 +179,8 @@ func newConnectionLimiter(maxTotal, maxPerUser int) *connectionLimiter {
 	}
 }
 
-// reserve 预留一个连接名额。uid 是连接的用户 ID。
+// reserve 预留一个连接名额。
+// uid 连接的用户 ID
 // 返回 nil 表示预留成功；返回错误说明超了哪种配额。
 func (l *connectionLimiter) reserve(uid string) error {
 	if l == nil {
@@ -201,7 +199,8 @@ func (l *connectionLimiter) reserve(uid string) error {
 	return nil
 }
 
-// release 归还一个连接名额。uid 是连接的用户 ID。
+// release 归还一个连接名额。
+// uid 连接的用户 ID
 // 必须与 reserve 配对 —— Upgrade 失败也要调。
 func (l *connectionLimiter) release(uid string) {
 	if l == nil {

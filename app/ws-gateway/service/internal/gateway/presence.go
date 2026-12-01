@@ -37,12 +37,12 @@ func NewPresence(online *OnlineReporter, pool *Pool, members *MemberCache) *Pres
 type UserStatus struct {
 	UserID string `json:"user_id"`
 	Online bool   `json:"online"`
-	//
-	// Online 为 true 但 Local 为 false —— 他连在别的网关实例上
+	// Local 为 false 但 Online 为 true —— 他连在别的网关实例上
 	Local bool `json:"local"`
 }
 
-// Status 查单个用户的在线状态，userID 是用户 ID。
+// Status 查单个用户的在线状态。
+// userID 用户 ID
 func (p *Presence) Status(ctx context.Context, userID string) UserStatus {
 	if p == nil {
 		return UserStatus{UserID: userID}
@@ -69,7 +69,8 @@ func (p *Presence) Status(ctx context.Context, userID string) UserStatus {
 	return status
 }
 
-// ConversationStatus 查一个会话里各成员的在线状态，conversationID 是会话 ID。
+// ConversationStatus 查一个会话里各成员的在线状态。
+// conversationID 会话 ID
 // 返 nil 表示查不了（成员列表拿不到），跟「没人在线」区分开。
 func (p *Presence) ConversationStatus(ctx context.Context, conversationID uint64) ([]UserStatus, error) {
 	if p == nil || p.members == nil {
@@ -94,7 +95,8 @@ type PresenceData struct {
 	Members map[string]bool `json:"members"`
 }
 
-// EncodePresenceFrame 编一个会话级在线状态帧。statuses 是各成员的在线状态。
+// EncodePresenceFrame 编一个会话级在线状态帧。
+// statuses 各成员的在线状态
 func EncodePresenceFrame(statuses []UserStatus) []byte {
 	members := make(map[string]bool, len(statuses))
 	for _, s := range statuses {

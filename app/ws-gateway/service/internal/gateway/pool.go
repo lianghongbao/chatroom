@@ -14,12 +14,15 @@ type Pool struct {
 	onClose func(userID string, c *Connection)
 }
 
-// NewPool 构造连接池。onClose 用于清理 Redis 里的在线状态，可为 nil。
+// NewPool 构造连接池。
+// onClose 清理 Redis 里的在线状态，可为 nil
 func NewPool(onClose func(userID string, c *Connection)) *Pool {
 	return &Pool{conns: make(map[string][]*Connection), onClose: onClose}
 }
 
-// Add 加一条连接。c 是要加入的连接。同一用户的多个连接都留着，消息推给所有端。
+// Add 加一条连接。
+// c 要加入的连接
+// 同一用户的多个连接都留着，消息推给所有端。
 func (p *Pool) Add(c *Connection) {
 	if c == nil {
 		return
@@ -29,7 +32,8 @@ func (p *Pool) Add(c *Connection) {
 	p.conns[c.UserID] = append(p.conns[c.UserID], c)
 }
 
-// Remove 移除一条连接。c 是要移除的连接，按指针匹配只删这一条。
+// Remove 移除一条连接。
+// c 要移除的连接，按指针匹配只删这一条
 func (p *Pool) Remove(c *Connection) {
 	if c == nil {
 		return
@@ -45,7 +49,6 @@ func (p *Pool) Remove(c *Connection) {
 		}
 		kept = append(kept, existing)
 	}
-	// 没有连接了，删除key
 	if len(kept) == 0 {
 		delete(p.conns, c.UserID)
 	} else {
@@ -58,7 +61,8 @@ func (p *Pool) Remove(c *Connection) {
 	}
 }
 
-// Get 取某用户的全部连接副本，userID 是用户 ID。
+// Get 取某用户的全部连接副本。
+// userID 用户 ID
 func (p *Pool) Get(userID string) []*Connection {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -81,7 +85,8 @@ func (p *Pool) Users() []string {
 	return out
 }
 
-// Count 某用户的连接数，userID 是用户 ID。
+// Count 某用户的连接数。
+// userID 用户 ID
 func (p *Pool) Count(userID string) int {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -110,7 +115,7 @@ func (p *Pool) OnlineCount() int {
 func (p *Pool) All() []*Connection {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	// 容量自己数，**不能调 p.Total()** —— 那会再 RLock 一次。
+	// 容量自己数，不能调 p.Total() —— 那会再 RLock 一次。
 	// Go 的 RWMutex 不允许递归读锁：有写者排队时第二次 RLock 永久阻塞，
 	// 而 EvictIdle 是后台定时任务，撞上并发增删就会挂死整个网关。
 	out := make([]*Connection, 0, p.totalLocked())
@@ -120,7 +125,7 @@ func (p *Pool) All() []*Connection {
 	return out
 }
 
-// totalLocked 总连接数。**调用方必须已持有读锁**。
+// totalLocked 总连接数。调用方必须已持有读锁。
 func (p *Pool) totalLocked() int {
 	n := 0
 	for _, list := range p.conns {

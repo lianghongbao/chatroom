@@ -13,8 +13,7 @@ import (
 // KEYS[1] 桶 key
 // ARGV[1] capacity 桶容量（令牌总数）
 // ARGV[2] refillRate 每秒补充令牌数（浮点）
-// ARGV[3] nowMs 当前时间（毫秒，客户端传，避免 Lua 里的 TIME 在
-//        集群/副本模式下不一致）
+// ARGV[3] nowMs 当前时间（毫秒，客户端传，避免 Lua 里的 TIME 在集群/副本模式下不一致）
 // ARGV[4] ttlMs 桶的空闲回收时间（毫秒）—— 满了就不再续期
 //
 // 返回 {allowed, remaining, retryAfterMs}：
@@ -22,9 +21,8 @@ import (
 //   - remaining 剩余令牌数（浮点，Redis 返回的是整数化后的）
 //   - retryAfterMs 桶空时，距下一个令牌到达的毫秒数
 //
-// 桶的存储用 hash：字段 tokens 存余量，字段 ts 存上次补充的时间戳。
-// 单个 hash 而不是两个 string —— 免得「读 tokens」和「读 ts」之间
-// 出现时间差。
+// 桶的存储用 hash：字段 tokens 存余量，字段 ts 存上次补充的时间戳。单个 hash 而不是
+// 两个 string —— 免得「读 tokens」和「读 ts」之间出现时间差。
 const takeTokenScript = `
 local key = KEYS[1]
 local capacity = tonumber(ARGV[1])
@@ -82,8 +80,7 @@ return {allowed, math.floor(tokens), retryAfterMs}
 //
 // 参数和 takeTokenScript 一样。返回 {remaining, retryAfterMs}。
 //
-// 「补充」这一步必须做 —— 否则桶里的存量会停在旧值，
-// 看到的是一个过期的余量。
+// 「补充」这一步必须做 —— 否则桶里的存量会停在旧值，看到的是一个过期的余量。
 const peekTokenScript = `
 local key = KEYS[1]
 local capacity = tonumber(ARGV[1])
@@ -138,8 +135,8 @@ type Result struct {
 
 // Bucket 令牌桶限流器。
 //
-// 同一个 Bucket 实例可以被多个 goroutine 并发使用 ——
-// 所有状态都在 Redis 里，本地只有一个不可变的参数。
+// 同一个 Bucket 实例可以被多个 goroutine 并发使用 —— 所有状态都在 Redis 里，
+// 本地只有一个不可变的参数。
 type Bucket struct {
 	rdb redis.Cmdable
 	// capacity 桶容量。一次最多能拿走 capacity 个令牌。
@@ -181,9 +178,11 @@ func WithTTL(ttl time.Duration) Option {
 }
 
 // New 构造令牌桶限流器。
+// rdb Redis 客户端，为 nil 时所有 Allow 都放行（降级）
+// opts 配置项，依次应用
+// 返回令牌桶限流器。
 //
-// rdb Redis 客户端，为 nil 时所有 Allow 都放行（降级）。
-// opts 依次应用；不传的项用默认值：容量 1、速率 1/秒、TTL 1 分钟。
+// 不传的项用默认值：容量 1、速率 1/秒、TTL 1 分钟。
 func New(rdb redis.Cmdable, opts ...Option) *Bucket {
 	b := &Bucket{
 		rdb:        rdb,
@@ -198,12 +197,13 @@ func New(rdb redis.Cmdable, opts ...Option) *Bucket {
 }
 
 // Allow 取一个令牌。
+// ctx 上下文
+// key 桶的 Redis key —— 不同维度用不同 key
+// now 取令牌用的时间戳，零值时用本地时钟
+// 返回取令牌结果。
 //
-// key 桶的 Redis key —— 不同维度用不同 key。
-// now 取令牌用的时间戳，零值时用本地时钟。测试可以传固定值。
-//
-// 返回结果。Redis 不可达时返回 {Allowed: true}（降级放行）——
-// 限流是保护措施，Redis 抖一下不该把业务全拒了。
+// Redis 不可达时返回 {Allowed: true}（降级放行）—— 限流是保护措施，
+// Redis 抖一下不该把业务全拒了。
 func (b *Bucket) Allow(ctx context.Context, key string, now time.Time) Result {
 	if b == nil || b.rdb == nil {
 		return Result{Allowed: true}
@@ -234,16 +234,18 @@ func (b *Bucket) Allow(ctx context.Context, key string, now time.Time) Result {
 }
 
 // AllowN 取 n 个令牌。
+// ctx 上下文
+// key 桶的 Redis key
+// n 要取的令牌数，小于等于 0 时直接放行（不消耗令牌）
+// now 取令牌用的时间戳，零值时用本地时钟
+// 返回取令牌结果。
 //
-// 拿不满就一个都不拿（all-or-nothing）—— 部分放行会让调用方
-// 拿到「半个配额」，不知道该怎么办。
+// 拿不满就一个都不拿（all-or-nothing）—— 部分放行会让调用方拿到「半个配额」，
+// 不知道该怎么办。
 //
-// 实现：先 Peek 看余额够不够，不够就直接拒（不消耗）。
-// 够的话再逐个取 —— 取的过程中可能被并发请求抢走，
-// 这时只能返回「没拿到」并如实报告已消耗的数目。
-// 业务上 n 几乎都是 1，这个竞争窗口可以忽略。
-//
-// n <= 0 时直接放行（不消耗令牌）。
+// 实现：先 Peek 看余额够不够，不够就直接拒（不消耗）。够的话再逐个取 —— 取的过程中
+// 可能被并发请求抢走，这时只能返回「没拿到」并如实报告已消耗的数目。业务上 n 几乎
+// 都是 1，这个竞争窗口可以忽略。
 func (b *Bucket) AllowN(ctx context.Context, key string, n int, now time.Time) Result {
 	if n <= 0 {
 		return Result{Allowed: true}
@@ -268,14 +270,16 @@ func (b *Bucket) AllowN(ctx context.Context, key string, n int, now time.Time) R
 	return Result{Allowed: true}
 }
 
-// Peek 看桶里还有多少令牌，**不消耗**。
+// Peek 看桶里还有多少令牌，不消耗。
+// ctx 上下文
+// key 桶的 Redis key
+// now 查询用的时间戳，零值时用本地时钟
+// 返回查询结果。
 //
-// 用途：计数型限流 —— 「失败次数」这类场景要先看有没有超配额，
-// 超了才记一次并触发锁定。但「看」和「扣」必须原子，
-// 否则两个并发失败会同时看到还有余额、双双通过。
+// 用途：计数型限流 —— 「失败次数」这类场景要先看有没有超配额，超了才记一次并触发
+// 锁定。但「看」和「扣」必须原子，否则两个并发失败会同时看到还有余额、双双通过。
 //
-// 返回剩余令牌数。Redis 不可达时返 capacity（视为满桶），
-// 因为降级语义是放行。
+// Redis 不可达时返 capacity（视为满桶），因为降级语义是放行。
 func (b *Bucket) Peek(ctx context.Context, key string, now time.Time) Result {
 	if b == nil || b.rdb == nil {
 		return Result{Allowed: true, Remaining: int64(b.Capacity())}
@@ -304,10 +308,13 @@ func (b *Bucket) Peek(ctx context.Context, key string, now time.Time) Result {
 	}
 }
 
-// Refill 按速率把桶补满（不消耗令牌）。
+// Refill 把桶补满（不消耗令牌）。
+// ctx 上下文
+// key 桶的 Redis key
+// now 补桶用的时间戳，零值时用本地时钟
 //
-// 用途：登录成功时清掉失败计数 —— 令牌桶的等价操作是「把桶补满」，
-// 因为桶的存量就是「还没被用掉的失败次数」。
+// 用途：登录成功时清掉失败计数 —— 令牌桶的等价操作是「把桶补满」，因为桶的存量
+// 就是「还没被用掉的失败次数」。
 func (b *Bucket) Refill(ctx context.Context, key string, now time.Time) {
 	if b == nil || b.rdb == nil {
 		return
@@ -334,6 +341,8 @@ return 1
 }
 
 // Reset 删掉桶（等价于「计数清零」）。
+// ctx 上下文
+// key 桶的 Redis key
 //
 // 桶不存在时是幂等的 —— DEL 返 0 也算成功。
 func (b *Bucket) Reset(ctx context.Context, key string) {

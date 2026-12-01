@@ -38,14 +38,15 @@ type RemoteUserClient interface {
 }
 
 // RemoteUserEndpoint 是 user 服务在 nacos 里的服务名（discovery 查找用）。
-// "discovery:///" 前缀让 target 走服务发现；".grpc" 后缀对应 nacos 注册时拼上的 endpoint scheme，少一个都会报 "produced zero addresses"。
+// "discovery:///" 前缀让 target 走服务发现；".grpc" 后缀对应 nacos 注册时拼上的 endpoint scheme，
+// 少一个都会报 "produced zero addresses"。
 const RemoteUserEndpoint = "discovery:///chatroom-user.grpc"
 
 // NewRemoteUserClient 构造 RemoteUserClient。
 // discoverer 服务发现器，为 nil 时返 noop，所有调用降级返 (nil/nil, nil)
 // auth 鉴权配置
 // obs 观测能力
-// 超时 1.5s。
+// 返回 (RemoteUserClient, 清理函数, 错误)。超时 1.5s。
 func NewRemoteUserClient(discoverer registry.Discovery, auth *conf.Auth, obs *observability.Provider) (RemoteUserClient, func(), error) {
 	if discoverer == nil {
 		return &noopRemoteUserClient{}, func() {}, nil
@@ -84,12 +85,19 @@ type remoteUserGRPCClient struct {
 	internalSecret string // 服务间内部凭证。空表示未配置，相关端点返 errNoRemoteSecret
 }
 
-// GetUserByID 按目标用户查资料。targetID 是被查用户 ID，callerID 不直接使用。
+// GetUserByID 按目标用户查资料。
+// ctx 上下文
+// callerID 不直接使用
+// targetID 被查用户 ID
+// 返回 (*userv1.UserInfo, 错误)。
 func (c *remoteUserGRPCClient) GetUserByID(ctx context.Context, _, targetID string) (*userv1.UserInfo, error) {
 	return c.cli.GetUserByID(ctx, &userv1.GetUserByIDRequest{Id: targetID})
 }
 
-// GetFriendProfiles 调 user 的好友资料端点。ids 是用户 ID 列表。
+// GetFriendProfiles 调 user 的好友资料端点。
+// ctx 上下文
+// ids 用户 ID 列表
+// 返回 (用户资料列表, 错误)。
 //
 // 未配置 internalSecret 时返 error —— 不能返空列表：调用方拿空列表跟
 // 「这些用户真不存在」分不开，会把全员判成不存在。
@@ -104,7 +112,10 @@ func (c *remoteUserGRPCClient) GetFriendProfiles(ctx context.Context, ids []stri
 	return reply.GetUsers(), nil
 }
 
-// GetConversationMemberProfiles 调 user 的会话成员资料端点。ids 是用户 ID 列表。
+// GetConversationMemberProfiles 调 user 的会话成员资料端点。
+// ctx 上下文
+// ids 用户 ID 列表
+// 返回 (用户资料列表, 错误)。
 //
 // 未配置 internalSecret 时返 error，理由同 GetFriendProfiles。
 func (c *remoteUserGRPCClient) GetConversationMemberProfiles(ctx context.Context, ids []string) ([]*userv1.UserInfo, error) {
@@ -128,7 +139,7 @@ func authForwarding() middleware.Middleware {
 	}
 }
 
-// forwardAuth 从入站请求头取 Authorization 写入出站 metadata。ctx 是请求上下文。
+// forwardAuth 从入站请求头取 Authorization 写入出站 metadata。ctx 请求上下文。
 func forwardAuth(ctx context.Context) context.Context {
 	tr, ok := transport.FromServerContext(ctx)
 	if !ok {
@@ -159,7 +170,7 @@ func (noopRemoteUserClient) GetConversationMemberProfiles(_ context.Context, _ [
 	return nil, nil
 }
 
-// internalForwarding 把服务间内部凭证注入出站 metadata 的 X-Internal-Token 头。secret 是内部凭证。
+// internalForwarding 把服务间内部凭证注入出站 metadata 的 X-Internal-Token 头。secret 内部凭证。
 func internalForwarding(secret string) middleware.Middleware {
 	return func(handler middleware.Handler) middleware.Handler {
 		return func(ctx context.Context, req any) (any, error) {

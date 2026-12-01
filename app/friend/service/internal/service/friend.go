@@ -16,14 +16,17 @@ type FriendService struct {
 	uc *biz.FriendUsecase
 }
 
-// NewFriendService 构造 FriendService。uc 是好友用例。
+// NewFriendService 构造 FriendService。
+// uc 好友用例
 func NewFriendService(uc *biz.FriendUsecase) *FriendService {
 	return &FriendService{uc: uc}
 }
 
 // ApplyFriend 发起好友申请。
-// req 请求
-// caller uid 由 ctx 派生。
+// req 请求，caller uid 由 ctx 派生
+// 附言长度不在这里判 —— 截断是 biz 层的职责（超过 MaxApplyMessageLen
+// 的部分被裁掉，而不是整条申请被拒）。service 只做非空校验。
+// 返回 (响应, 错误)。
 func (s *FriendService) ApplyFriend(ctx context.Context, req *pb.ApplyFriendRequest) (*pb.ApplyFriendReply, error) {
 	if req == nil || req.GetTargetId() == "" {
 		return nil, biz.ErrFriendInvalidArgument
@@ -32,8 +35,6 @@ func (s *FriendService) ApplyFriend(ctx context.Context, req *pb.ApplyFriendRequ
 	if !ok {
 		return nil, biz.ErrFriendInvalidArgument
 	}
-	// 附言长度不在这里判 —— 截断是 biz 层的职责（超过 MaxApplyMessageLen
-	// 的部分被裁掉，而不是整条申请被拒）。service 只做非空校验。
 	res, err := s.uc.Apply(ctx, uid, req.GetTargetId(), req.GetMessage())
 	if err != nil {
 		return nil, err
@@ -42,8 +43,8 @@ func (s *FriendService) ApplyFriend(ctx context.Context, req *pb.ApplyFriendRequ
 }
 
 // AcceptFriend 同意好友申请。
-// req 请求
-// caller uid 由 ctx 派生。
+// req 请求，caller uid 由 ctx 派生
+// 返回 (响应, 错误)。
 func (s *FriendService) AcceptFriend(ctx context.Context, req *pb.AcceptFriendRequest) (*pb.AcceptFriendReply, error) {
 	if req == nil || req.GetRequestId() == 0 {
 		return nil, biz.ErrFriendInvalidArgument
@@ -60,8 +61,8 @@ func (s *FriendService) AcceptFriend(ctx context.Context, req *pb.AcceptFriendRe
 }
 
 // RejectFriend 拒绝好友申请。
-// req 请求
-// caller uid 由 ctx 派生。
+// req 请求，caller uid 由 ctx 派生
+// 返回 (响应, 错误)。
 func (s *FriendService) RejectFriend(ctx context.Context, req *pb.RejectFriendRequest) (*pb.RejectFriendReply, error) {
 	if req == nil || req.GetRequestId() == 0 {
 		return nil, biz.ErrFriendInvalidArgument
@@ -77,8 +78,8 @@ func (s *FriendService) RejectFriend(ctx context.Context, req *pb.RejectFriendRe
 }
 
 // RemoveFriend 删除好友。
-// req 请求
-// caller uid 由 ctx 派生。
+// req 请求，caller uid 由 ctx 派生
+// 返回 (响应, 错误)。
 func (s *FriendService) RemoveFriend(ctx context.Context, req *pb.RemoveFriendRequest) (*pb.RemoveFriendReply, error) {
 	if req == nil || req.GetFriendId() == "" {
 		return nil, biz.ErrFriendInvalidArgument
@@ -94,8 +95,8 @@ func (s *FriendService) RemoveFriend(ctx context.Context, req *pb.RemoveFriendRe
 }
 
 // ListFriends 列好友。
-// req 请求
-// caller uid 由 ctx 派生。
+// req 请求，caller uid 由 ctx 派生
+// 返回 (响应, 错误)。
 func (s *FriendService) ListFriends(ctx context.Context, req *pb.ListFriendsRequest) (*pb.ListFriendsReply, error) {
 	if req == nil {
 		return nil, biz.ErrFriendInvalidArgument
@@ -116,8 +117,8 @@ func (s *FriendService) ListFriends(ctx context.Context, req *pb.ListFriendsRequ
 }
 
 // ListPendingRequests 列好友申请收件箱。
-// req 请求
-// caller uid 由 ctx 派生。
+// req 请求，caller uid 由 ctx 派生
+// 返回 (响应, 错误)。
 func (s *FriendService) ListPendingRequests(ctx context.Context, req *pb.ListPendingRequestsRequest) (*pb.ListPendingRequestsReply, error) {
 	if req == nil {
 		return nil, biz.ErrFriendInvalidArgument
@@ -138,8 +139,8 @@ func (s *FriendService) ListPendingRequests(ctx context.Context, req *pb.ListPen
 }
 
 // CountPending 查待处理申请数。
-// req 请求
-// caller uid 由 ctx 派生。
+// req 请求，caller uid 由 ctx 派生
+// 返回 (响应, 错误)。
 func (s *FriendService) CountPending(ctx context.Context, req *pb.CountPendingRequest) (*pb.CountPendingReply, error) {
 	if req == nil {
 		return nil, biz.ErrFriendInvalidArgument
@@ -155,7 +156,8 @@ func (s *FriendService) CountPending(ctx context.Context, req *pb.CountPendingRe
 	return &pb.CountPendingReply{Count: n}, nil
 }
 
-// convertFriendInfo 把 biz.Friend 折成 proto.FriendInfo。f == nil 时返 nil。
+// convertFriendInfo 把 biz.Friend 折成 proto.FriendInfo。
+// f 待转换的 DO，为 nil 时返 nil
 // friend_id 始终是「对方」的 uid：正向关系取 FriendID，反向关系取 UserID。
 func convertFriendInfo(f *biz.Friend) *pb.FriendInfo {
 	if f == nil {
@@ -180,7 +182,8 @@ func convertFriendInfo(f *biz.Friend) *pb.FriendInfo {
 	return info
 }
 
-// convertApplyReply 把 biz.FriendApplyResult 折成 proto.ApplyFriendReply。r == nil 时返一个空 reply。
+// convertApplyReply 把 biz.FriendApplyResult 折成 proto.ApplyFriendReply。
+// r 待转换的结果，r == nil 时返一个空 reply。
 func convertApplyReply(r *biz.FriendApplyResult) *pb.ApplyFriendReply {
 	if r == nil {
 		return &pb.ApplyFriendReply{}
@@ -193,6 +196,7 @@ func convertApplyReply(r *biz.FriendApplyResult) *pb.ApplyFriendReply {
 
 // friendStatusToDTO 把 biz.FriendStatus（0/1/2）折成 proto FriendStatus（1/2/3）。
 // proto 的 UNSPECIFIED=0 跟 biz 的 PENDING=0 撞位，所以要整体平移。
+// s biz 状态
 func friendStatusToDTO(s biz.FriendStatus) pb.FriendStatus {
 	switch s {
 	case biz.FriendStatusPending:
@@ -206,7 +210,8 @@ func friendStatusToDTO(s biz.FriendStatus) pb.FriendStatus {
 	}
 }
 
-// clampPageSize 限制 page_size 在合法区间（1..200），其它回退默认 50。n 是请求里的 page_size。
+// clampPageSize 限制 page_size 在合法区间（1..200），其它回退默认 50。
+// n 请求里的 page_size
 func clampPageSize(n int32) int {
 	if n <= 0 || n > 200 {
 		return 50

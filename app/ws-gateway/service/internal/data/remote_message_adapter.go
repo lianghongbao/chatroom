@@ -12,7 +12,7 @@ type Sender struct {
 }
 
 // NewSender 注入 RemoteMessageClient。
-// cli 为 nil 时 Send 返错误。
+// cli 远程客户端，为 nil 时 Send 返错误。
 func NewSender(cli RemoteMessageClient) *Sender {
 	return &Sender{cli: cli}
 }
@@ -23,6 +23,7 @@ func NewSender(cli RemoteMessageClient) *Sender {
 // conversationID 会话 id
 // msgType 消息类型
 // content 消息内容
+// 返回落库后的消息 id 与创建时间。
 func (s *Sender) Send(ctx context.Context, token string, senderID string, conversationID uint64, msgType uint8, content string) (uint64, int64, error) {
 	if s == nil || s.cli == nil {
 		return 0, 0, errNoRemoteMessage
@@ -43,7 +44,7 @@ type Lister struct {
 }
 
 // NewLister 注入 RemoteMessageClient。
-// cli 为 nil 时 ListSince 返错误。
+// cli 远程客户端，为 nil 时 ListSince 返错误。
 func NewLister(cli RemoteMessageClient) *Lister {
 	return &Lister{cli: cli}
 }

@@ -36,7 +36,7 @@ func TestCheckUsernameAvailable_Taken(t *testing.T) {
 	}
 }
 
-// TestCheckUsernameAvailable_IsCaseSensitive 用户名**区分大小写** ——
+// TestCheckUsernameAvailable_IsCaseSensitive 用户名区分大小写 ——
 // 已有 alice 时，ALICE 是另一个名字，仍然可用。
 func TestCheckUsernameAvailable_IsCaseSensitive(t *testing.T) {
 	repo := newFakeUserRepo()

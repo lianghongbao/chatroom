@@ -26,7 +26,7 @@ var ErrUploadObjectMismatch = kratoserrors.BadRequest(v1.ErrorReason_USER_UPLOAD
 var ErrUploadURLInvalid = kratoserrors.BadRequest(v1.ErrorReason_USER_UPLOAD_URL_INVALID.String(), "avatar url is not valid")
 
 // avatarDir 头像的 object key 前缀。
-// uid 是当前用户 ID。
+// uid 当前用户 ID。
 //
 // 前缀按 uid 拼 —— 客户端拿着临时凭证也只能写进自己的目录。
 func avatarDir(uid string) string {
@@ -79,9 +79,7 @@ func (uc *UserUsecase) GetUploadToken(ctx context.Context, uid, ext string) (*os
 // uid 当前用户 ID
 // raw 待校验的头像地址
 //
-// 返回去掉 query 和 fragment 的干净 URL。
-//
-// 三道关：
+// 返回去掉 query 和 fragment 的干净 URL。三道关：
 //  1. URL 的 host / 前缀 / 后缀要在白名单内
 //  2. 前缀必须是自己 uid 的目录 —— 不能引用别人的头像
 //  3. 对象必须真的存在，且大小和类型符合预期
@@ -98,9 +96,6 @@ func (uc *UserUsecase) ValidateAvatarURL(ctx context.Context, uid, raw string) (
 
 // avatarUploader 返回当前用户的头像上传器。
 // uid 当前用户 ID
-//
-// 每个 uid 一个目录 —— 目录前缀按 uid 拼，客户端拿着临时凭证也只能写进
-// 自己的目录。
 func (uc *UserUsecase) avatarUploader(uid string) *oss.Uploader {
 	return oss.NewUploader(uc.oss, oss.UploadPolicy{
 		Dir:         avatarDir(uid),
@@ -111,7 +106,7 @@ func (uc *UserUsecase) avatarUploader(uid string) *oss.Uploader {
 }
 
 // mapUploadError 把 pkg/oss 的框架级错误映射成用户域的 API 错误。
-// err 原始错误
+// err 原始错误。
 func mapUploadError(err error) error {
 	switch err {
 	case oss.ErrUploadNotConfigured:
@@ -133,8 +128,7 @@ func mapUploadError(err error) error {
 // uid 当前用户 ID
 // raw 待校验的头像地址
 //
-// 只看格式，不确认对象是否存在 —— 用于已经落库的历史数据，
-// 那时候没做存在性校验，不能因为对象已被清理就判非法。
+// 只看格式，不确认对象是否存在 —— 用于已经落库的历史数据，不能因为对象已被清理就判非法。
 func (uc *UserUsecase) avatarURLAllowed(uid, raw string) bool {
 	if uc.oss == nil {
 		return false

@@ -7,7 +7,9 @@ import (
 )
 
 // NewRegistrar 把命名 client 包装成 kratos 的 registry.Registrar。
-// cli 为 nil 表示没配 nacos，跳过注册。
+// cli 命名客户端，为 nil 表示没配 nacos，跳过注册
+// o 连接参数
+// 返回 (注册器, 释放函数, 错误)。
 func NewRegistrar(cli naming_client.INamingClient, o Options) (registry.Registrar, func(), error) {
 	if cli == nil {
 		return nil, func() {}, nil
@@ -23,7 +25,9 @@ func NewRegistrar(cli naming_client.INamingClient, o Options) (registry.Registra
 }
 
 // NewDiscovery 把命名 client 包装成 kratos 的 registry.Discovery。
-// cli 为 nil 表示没配 nacos，跳过发现。
+// cli 命名客户端，为 nil 表示没配 nacos，跳过发现
+// o 连接参数
+// 返回 (发现器, 释放函数, 错误)。
 func NewDiscovery(cli naming_client.INamingClient, o Options) (registry.Discovery, func(), error) {
 	if cli == nil {
 		return nil, func() {}, nil

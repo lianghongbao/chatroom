@@ -5,7 +5,7 @@ import (
 )
 
 // OSSOptions 把本服务的 storage 段翻译成 pkg/oss.Config。
-// s storage 配置段。
+// s storage 配置段
 func OSSOptions(s *Storage) oss.Config {
 	return oss.Config{
 		Endpoint:        s.GetEndpoint(),

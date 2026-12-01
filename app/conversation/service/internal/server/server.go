@@ -31,6 +31,7 @@ const (
 )
 
 // InternalOps 该域全部内部端点列表。
+// 返回 (operation 名列表, 无)。
 func InternalOps() []string {
 	return []string{
 		InternalOpCheckMembership,
@@ -50,7 +51,8 @@ func InternalOps() []string {
 // authMiddlewares 返回鉴权中间件：用户 JWT 与内部凭证。
 // ac 鉴权配置
 // store token 黑名单查询器
-// 白名单（免 JWT）由 selector 的 Match 圈定 —— selector 是「匹配上才执行」，这里取反；白名单是 auth.skip_operations 加本域内部端点。
+// 白名单（免 JWT）由 selector 的 Match 圈定 —— selector 是「匹配上才执行」，这里取反；
+// 白名单是 auth.skip_operations 加本域内部端点。
 func authMiddlewares(ac *conf.Auth, store middleware.TokenChecker) []kmiddleware.Middleware {
 	issuer := ac.GetTokenIssuer()
 	whitelist := append([]string(nil), ac.GetSkipOperations()...)

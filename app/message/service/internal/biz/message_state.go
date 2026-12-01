@@ -11,9 +11,6 @@ import (
 // 消息状态机的时间窗默认值。
 const (
 	// DefaultRevokeWindow 撤回时间窗默认 2 分钟。
-	//
-	// 微信是 2 分钟，Slack 是 5 分钟。2 分钟是常见选择 ——
-	// 够用户反应过来「发错了」，又短到不会让撤回变成「消除证据」的工具。
 	DefaultRevokeWindow = 2 * time.Minute
 	// DefaultEditWindow 编辑时间窗默认 2 分钟，跟撤回一致。
 	DefaultEditWindow = 2 * time.Minute
@@ -29,9 +26,8 @@ type StateOptions struct {
 	EditWindow time.Duration
 	// TrackReadReceiptsDisabled 关掉已读回执记录。
 	//
-	// **默认开启**（零值是 false = 不禁用）。用「禁用标志」而不是「启用标志」，
-	// 是为了让零值落在「功能开着」这一侧 —— 配置漏填时功能仍然可用，
-	// 而不是莫名其妙地什么都不记。
+	// 默认开启（零值是 false = 不禁用）。用「禁用标志」而不是「启用标志」，
+	// 是为了让零值落在「功能开着」这一侧 —— 配置漏填时功能仍然可用。
 	TrackReadReceiptsDisabled bool
 }
 
@@ -46,8 +42,7 @@ func (o StateOptions) revokeWindow() time.Duration {
 // NewStateOptions 把配置翻译成状态机的时间窗选项。
 // c 配置里的 message_state 段，为 nil 时全用默认值。
 //
-// 配置漏填不该把功能关掉 —— 所以这里返回的是「默认值 + 覆盖」，
-// 而不是「零值 = 关闭」。
+// 配置漏填不该把功能关掉 —— 返回的是「默认值 + 覆盖」，不是「零值 = 关闭」。
 func NewStateOptions(c *conf.MessageState) StateOptions {
 	opts := StateOptions{}
 	if c == nil {
@@ -59,8 +54,7 @@ func NewStateOptions(c *conf.MessageState) StateOptions {
 	if w := c.GetEditWindow(); w != nil {
 		opts.EditWindow = w.AsDuration()
 	}
-	// track_read_receipts 是 optional —— 没传时保持开启（不记回执的默认行为
-	// 反而需要显式关掉）。
+	// track_read_receipts 是 optional —— 没传时保持开启（不记回执需要显式关掉）。
 	if c.TrackReadReceipts != nil {
 		opts.TrackReadReceiptsDisabled = !c.GetTrackReadReceipts()
 	}
@@ -91,7 +85,7 @@ type StateUsecase struct {
 	unread UnreadCounter
 	// publisher 广播 —— 撤回/编辑后要把新状态推给会话里的其他人。
 	//
-	// 广播失败**不**让整个操作失败：状态已经落库了，客户端重拉历史就能看到。
+	// 广播失败不让整个操作失败：状态已经落库了，客户端重拉历史就能看到。
 	// 广播只是「实时通知」，不是正确性的一部分。
 	publisher MessagePublisher
 	// opts 时间窗配置。
@@ -122,6 +116,7 @@ func NewStateUsecase(repo MessageRepo, reader ReadReceiptRecorder, unread Unread
 	}
 }
 
+// ctx 上下文
 // publishState 广播消息的新状态。msg 是刚变更过的消息。
 //
 // 失败只记日志 —— 状态已经落库，客户端拉历史也能拿到。
@@ -136,13 +131,13 @@ func (uc *StateUsecase) publishState(ctx context.Context, msg *Message) {
 }
 
 // Revoke 撤回一条消息。
-//
+// ctx 上下文
 // callerID 调用者 ID
 // messageID 消息 id
 //
 // 顺序：查消息 → 验是发送者 → 验时间窗 → 验没撤回过 → 撤回。
 //
-// 每一步都返回**不同的**错误码，前端才能给出准确的提示：
+// 每一步都返回不同的错误码，前端才能给出准确的提示：
 // 「不是你的消息」「超时了」「已经撤回了」不该混成一句「操作失败」。
 func (uc *StateUsecase) Revoke(ctx context.Context, callerID string, messageID uint64) (*Message, error) {
 	if uc.repo == nil {
@@ -171,7 +166,7 @@ func (uc *StateUsecase) Revoke(ctx context.Context, callerID string, messageID u
 		return msg, nil
 	}
 
-	// 时间窗。窗口从**发送时间**算，不是从「第一次尝试撤回」算 ——
+	// 时间窗。窗口从发送时间算，不是从「第一次尝试撤回」算 ——
 	// 否则反复失败重试会把窗口无限延长。
 	now := uc.now()
 	if now.Sub(msg.CreatedAt) > uc.opts.revokeWindow() {
@@ -188,7 +183,7 @@ func (uc *StateUsecase) Revoke(ctx context.Context, callerID string, messageID u
 }
 
 // Edit 编辑一条消息的内容。
-//
+// ctx 上下文
 // callerID 调用者 ID
 // messageID 消息 id
 // content 新内容
@@ -221,8 +216,7 @@ func (uc *StateUsecase) Edit(ctx context.Context, callerID string, messageID uin
 	}
 
 	// 只有文本消息能编辑。图片 / 表情 / 视频的 content 是 URL 或表情字符，
-	// 改了就对不上上传时签的凭证校验 —— 而且改了也没意义，
-	// 要换内容直接重发一条。
+	// 改了对不上上传时签的凭证校验 —— 要换内容直接重发一条。
 	if msg.Type != MessageTypeText {
 		return nil, ErrMessageEditNotSupported
 	}
@@ -247,7 +241,7 @@ func (uc *StateUsecase) Edit(ctx context.Context, callerID string, messageID uin
 }
 
 // MarkRead 标记一批消息已读，并记录已读回执。
-//
+// ctx 上下文
 // callerID 调用者 ID
 // conversationID 会话 ID
 // upToMessageID 读到哪条为止（含）。0 表示只清未读数，不记回执。
@@ -263,7 +257,7 @@ func (uc *StateUsecase) MarkRead(ctx context.Context, callerID string, conversat
 	}
 
 	var marked uint32
-	// 记回执。失败**不**影响未读数清零 —— 未读数是角标，回执是精确记录，
+	// 记回执。失败不影响未读数清零 —— 未读数是角标，回执是精确记录，
 	// 两者独立降级比强绑在一起好。
 	if upToMessageID > 0 && uc.opts.trackReceipts() && uc.reader != nil {
 		n, err := uc.reader.MarkRead(ctx, conversationID, upToMessageID, callerID)
@@ -294,7 +288,7 @@ func (uc *StateUsecase) MarkRead(ctx context.Context, callerID string, conversat
 }
 
 // GetReadReceipts 查一条消息的已读回执。
-//
+// ctx 上下文
 // callerID 调用者 ID
 // conversationID 会话 ID
 // messageID 消息 id
@@ -315,7 +309,7 @@ func (uc *StateUsecase) GetReadReceipts(ctx context.Context, callerID string, co
 }
 
 // ReadMessageIDs 列某成员在某会话里读过的消息 id。
-//
+// ctx 上下文
 // callerID 调用者 ID
 // conversationID 会话 ID
 //

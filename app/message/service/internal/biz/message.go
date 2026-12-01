@@ -117,6 +117,7 @@ type ConversationMembershipChecker interface {
 
 // MessagePublisher 消息广播（Redis Pub/Sub）。
 // 广播失败不影响落库；Pub/Sub 不持久化，订阅方掉线期间的消息会丢。
+// Redis Pub/Sub 不按 DB 号隔离 —— 频道名是唯一的隔离手段。
 type MessagePublisher interface {
 	// Publish 把消息发到该会话的频道。m 是要广播的消息。
 	Publish(ctx context.Context, m *Message) error
@@ -170,6 +171,7 @@ func NewMessageUsecase(repo MessageRepo, membership ConversationMembershipChecke
 }
 
 // SendMessage 发消息。
+// ctx 上下文
 // callerID 发送者 ID
 // conversationID 会话 ID
 // typ 消息类型
@@ -197,27 +199,21 @@ func (uc *MessageUsecase) SendMessage(ctx context.Context, callerID string, conv
 
 	// 成员校验先做 —— 不是会员就不该有任何后续动作。
 	//
-	// 顺序有讲究：把图片 / 表情的内容校验放在成员校验**之后**，
-	// 否则没权限的人能靠错误码差异探测会话存不存在
-	// （MESSAGE_NOT_MEMBER vs MESSAGE_UPLOAD_URL_INVALID）。
+	// 图片 / 表情 / 视频的内容校验必须放在成员校验之后：否则没权限的人
+	// 能靠错误码差异探测会话存不存在（MESSAGE_NOT_MEMBER vs MESSAGE_UPLOAD_URL_INVALID）。
 	if err := uc.checkMembership(ctx, callerID, conversationID); err != nil {
 		return nil, err
 	}
 
-	// 表情消息的正文必须真的是表情 —— 单个 Unicode 字符，或带变体选择符的
-	// 组合序列（如 "❤️" 是 U+2764 U+FE0F 两个码位）。
-	//
-	// 不校验的话，客户端能拿表情类型发任意文本 —— 消息列表里就出现
+	// 表情正文必须真的是一个表情，否则消息列表里会出现
 	// 「类型是表情、内容是一整段话」的记录，渲染逻辑没法区分。
 	if typ == MessageTypeEmoji {
 		if !isEmojiContent(content) {
 			return nil, ErrMessageInvalidArgument
 		}
 	}
-	// 图片消息的正文必须是本服务签发的对象地址，且对象得真的存在。
-	//
-	// 不校验的话，任何人都能把外链（甚至内网地址）当图片发进会话 ——
-	// 拿到消息列表的人会去拉那个地址。
+	// 图片正文必须是本服务签发的对象地址且对象真的存在 —— 否则任何人能把
+	// 外链（甚至内网地址）当图片发进会话，拿到列表的人会去拉那个地址。
 	if typ == MessageTypeImage {
 		clean, err := uc.ValidateImageURL(ctx, callerID, content)
 		if err != nil {
@@ -225,8 +221,7 @@ func (uc *MessageUsecase) SendMessage(ctx context.Context, callerID string, conv
 		}
 		content = clean
 	}
-	// 视频消息同理。视频比图片更值得校验 —— 一个外链视频地址会让
-	// 拿到消息列表的所有人都去拉那个地址（带宽和 SSRF 风险都是图片的几倍）。
+	// 视频同理，且比图片更值得校验 —— 外链视频地址的带宽与 SSRF 风险都是图片的几倍。
 	if typ == MessageTypeVideo {
 		clean, err := uc.ValidateVideoURL(ctx, callerID, content)
 		if err != nil {
@@ -258,6 +253,7 @@ func (uc *MessageUsecase) SendMessage(ctx context.Context, callerID string, conv
 	return saved, nil
 }
 
+// ctx 上下文
 // incUnreadForMembers 给会话里除发送方以外的所有成员加一条未读。失败只记日志不往上抛。
 // conversationID 会话 ID
 // senderID 发送者 ID（自己不给自己加）
@@ -298,6 +294,7 @@ func (uc *MessageUsecase) incUnreadForMembers(ctx context.Context, conversationI
 }
 
 // ListMessages 拉历史消息。返回 (消息列表, 下一页游标)。
+// ctx 上下文
 // callerID 调用者 ID
 // conversationID 会话 ID
 // cursor 上一页最后一条消息的 id，0 表示从最新开始
@@ -324,6 +321,7 @@ func (uc *MessageUsecase) ListMessages(ctx context.Context, callerID string, con
 }
 
 // ListMessagesSince 拉「比某个 id 更新的」消息，按 id 正序。
+// ctx 上下文
 // callerID 调用者 ID
 // conversationID 会话 ID
 // sinceID 断线前看到的最后一条消息 id
@@ -431,6 +429,7 @@ type ReadReceipt struct {
 }
 
 // MarkRead 清零某个会话的未读数。
+// ctx 上下文
 // callerID 调用者 ID
 // conversationID 会话 ID
 func (uc *MessageUsecase) MarkRead(ctx context.Context, callerID string, conversationID uint64) (uint32, error) {
@@ -468,6 +467,7 @@ func (uc *MessageUsecase) unreadDownstreamError(ctx context.Context, err error, 
 }
 
 // GetUnreadCount 查未读数。
+// ctx 上下文
 // conversationID 为 0 时返回所有会话的未读总数（角标用）。返回 (未读数, 各会话未读数)，查单个会话时第二个返回值为 nil。
 // callerID 调用者 ID
 // conversationID 会话 ID，0 表示查所有会话

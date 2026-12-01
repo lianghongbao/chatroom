@@ -31,12 +31,10 @@ var ErrNotAllowed = kratoserrors.ServiceUnavailable("CIRCUITBREAKER", "circuit b
 const (
 	// DefaultFailureRatio 触发熔断的失败率阈值。
 	//
-	// gobreaker 没有这个字段 —— 失败率判定是自己写的 ReadyToTrip。
-	// 想改阈值就传自己的 ReadyToTrip（见 readyToTrip）。
+	// gobreaker 没有这个字段 —— 失败率判定是自己写的 ReadyToTrip。想改阈值就传自己
+	// 的 ReadyToTrip（见 readyToTrip）。
 	DefaultFailureRatio = 0.5
-	// DefaultRequest 统计周期内触发评估的最小请求数。
-	//
-	// 同上，是 readyToTrip 的参数。
+	// DefaultRequest 统计周期内触发评估的最小请求数。是 readyToTrip 的参数。
 	DefaultRequest = 20
 	// DefaultInterval 统计周期长度。
 	DefaultInterval = 10 * time.Second
@@ -51,11 +49,13 @@ const (
 )
 
 // Client 返回 gRPC 客户端熔断中间件。
+// st 熔断参数，留空用默认值
+// 返回中间件。
 //
-// 放在客户端中间件链的最内层。st 是熔断参数，留空用默认值。
+// 放在客户端中间件链的最内层 —— 被熔断拒绝的请求仍过得去 tracing 中间件，
+// trace 里能看到这次拒绝。
 //
-// 按 operation 粒度各有一个熔断器 —— 一个端点挂了不影响同一个下游的
-// 其它端点。
+// 按 operation 粒度各有一个熔断器 —— 一个端点挂了不影响同一个下游的其它端点。
 func Client(st ...gobreaker.Settings) middleware.Middleware {
 	group := newBreakerGroup(st)
 
@@ -100,8 +100,8 @@ func newBreakerGroup(st []gobreaker.Settings) *breakerGroup {
 		settings = st[0]
 	}
 
-	// 缺省的字段走默认值。BucketPeriod 不补 —— gobreaker 把 <= 0 当作
-	// 固定窗口，调用方想要固定窗口时传的就是 0。
+	// 缺省的字段走默认值。BucketPeriod 不补 —— gobreaker 把 <= 0 当作固定窗口，
+	// 调用方想要固定窗口时传的就是 0。
 	if settings.MaxRequests == 0 {
 		settings.MaxRequests = DefaultMaxRequests
 	}
@@ -125,8 +125,10 @@ func newBreakerGroup(st []gobreaker.Settings) *breakerGroup {
 }
 
 // chainStateChange 把调用方的 OnStateChange 和日志回调串起来。
+// user 调用方的回调，为 nil 时不调
+// 返回串好的回调。
 //
-// 返回的函数先记日志再调调用方的
+// 返回的函数先记日志再调调用方的。
 func chainStateChange(user func(name string, from gobreaker.State, to gobreaker.State)) func(string, gobreaker.State, gobreaker.State) {
 	return func(name string, from gobreaker.State, to gobreaker.State) {
 		logStateChange(name, from, to)
@@ -137,17 +139,20 @@ func chainStateChange(user func(name string, from gobreaker.State, to gobreaker.
 }
 
 // logStateChange 记一条状态切换日志。
+// name operation 名
+// from 切换前状态
+// to 切换后状态
 //
-// 熔断打开是「下游出问题了」的第一手线索 —— 没有这条日志，
-// 线上只会看到一堆 503，但看不出是谁先挂的、什么时候挂的。
+// 熔断打开是「下游出问题了」的第一手线索 —— 没有这条日志，线上只会看到一堆 503，
+// 但看不出是谁先挂的、什么时候挂的。
 //
 // 级别按方向分：
 //   - 打开（closed → open）用 Warn：下游开始拒绝流量了。
 //   - 半开用 Info：开始试探。
 //   - 关闭（open/half-open → closed）用 Info：恢复了。
 //
-// name 是 operation 名 —— 按 operation 粒度统计，一个端点挂了
-// 不影响同一个下游的其它端点，所以这个字段能定位到具体是哪个端点。
+// name 是 operation 名 —— 按 operation 粒度统计，一个端点挂了不影响同一个下游的
+// 其它端点，所以这个字段能定位到具体是哪个端点。
 func logStateChange(name string, from, to gobreaker.State) {
 	switch to {
 	case gobreaker.StateOpen:
@@ -162,7 +167,9 @@ func logStateChange(name string, from, to gobreaker.State) {
 	}
 }
 
-// Get 取某个 operation 的熔断器，没有就造一个。key 是 operation 名。
+// Get 取某个 operation 的熔断器，没有就造一个。
+// key operation 名
+// 返回熔断器。
 func (g *breakerGroup) Get(key string) *gobreaker.CircuitBreaker[any] {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -177,8 +184,9 @@ func (g *breakerGroup) Get(key string) *gobreaker.CircuitBreaker[any] {
 }
 
 // readyToTrip 判定该不该熔断。
-//
-// minRequests 是周期内触发评估的最小请求数；ratio 是失败率阈值。
+// minRequests 周期内触发评估的最小请求数
+// ratio 失败率阈值
+// 返回判定函数。
 //
 // 样本不够时返回 false —— 流量低的时候三五次失败说明不了问题。
 func readyToTrip(minRequests uint32, ratio float64) func(counts gobreaker.Counts) bool {
@@ -195,11 +203,11 @@ func readyToTrip(minRequests uint32, ratio float64) func(counts gobreaker.Counts
 }
 
 // isSuccessful 判断这次调用算不算成功。
+// err 这次调用返回的错误，nil 表示成功
+// 返回是否算成功。
 //
-// 只有 5xx（500 / 503 / 504）算失败。404「用户不存在」是业务结果，
-// 不是下游不健康 —— 把它算成失败会让熔断器误判下游挂了。
-//
-// err 是这次调用返回的错误，nil 表示成功。
+// 只有 5xx（500 / 503 / 504）算失败。404「用户不存在」是业务结果，不是下游不健康
+// —— 把它算成失败会让熔断器误判下游挂了。
 func isSuccessful(err error) bool {
 	if err == nil {
 		return true
@@ -212,11 +220,11 @@ func isSuccessful(err error) bool {
 }
 
 // isExcluded 判断这次调用该不该被完全排除在统计之外。
+// err 这次调用返回的错误
+// 返回是否排除。
 //
-// 调用方自己把请求取消了（客户端断连、超时取消），跟下游健不健康没关系 ——
-// 把它算成失败会把好端点误判成挂了。这里既不算成功也不算失败。
-//
-// err 是这次调用返回的错误。
+// 调用方自己把请求取消了（客户端断连、超时取消），跟下游健不健康没关系 —— 把它
+// 算成失败会把好端点误判成挂了。这里既不算成功也不算失败。
 func isExcluded(err error) bool {
 	if err == nil {
 		return false

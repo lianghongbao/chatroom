@@ -10,7 +10,7 @@ import (
 
 // TestPostPolicyShape 验证 policy 的 conditions 结构。
 //
-// 关键断言：content-length-range 必须是**扁平三元组**
+// 关键断言：content-length-range 必须是扁平三元组
 // ["content-length-range", min, max]，不是 {"content-length-range": [min, max]}。
 // 写错成对象形式的话 OSS 会静默忽略这条条件，上限根本不生效 ——
 // 这种错不会报错，只会让限制失效，所以要用测试钉死。
@@ -122,7 +122,7 @@ func TestPostSigningKeyDerived(t *testing.T) {
 
 // TestPostPolicyContentType 验 MIME 限制写进了 policy。
 //
-// 用的是 **in** 而不是 eq —— eq 只接受一个值，而头像有 jpeg/png/webp 好几种。
+// 用的是 in 而不是 eq —— eq 只接受一个值，而头像有 jpeg/png/webp 好几种。
 // 写错成 eq 的话只认一种 MIME，另外两种正常上传会被拒。
 func TestPostPolicyContentType(t *testing.T) {
 	client := &Client{cfg: Config{Bucket: "b", Region: "cn-guangzhou"}}

@@ -1,5 +1,7 @@
 // Package nacos 对接 Nacos：配置中心（config.Source）、注册（registry.Registrar）
 // 与服务发现（registry.Discovery）。
+//
+// 注册与发现共用同一个 NamingClient —— 分开建会在 Nacos 侧产生两份实例视图。
 package nacos
 
 import (
@@ -16,7 +18,9 @@ import (
 // DefaultPort 缺端口时的回退值。
 const DefaultPort uint64 = 8848
 
-// ParseAddr 解析 "ip:port"，空串或 host 为空时回退到 127.0.0.1。raw 是地址原文。
+// ParseAddr 解析 "ip:port"，空串或 host 为空时回退到 127.0.0.1。
+// raw 地址原文
+// 返回 (host, port)；端口缺失或非法时用 DefaultPort。
 func ParseAddr(raw string) (host string, port uint64) {
 	if raw == "" {
 		return "127.0.0.1", DefaultPort
@@ -43,11 +47,12 @@ type Options struct {
 	ClusterName     string   // 集群名。空表示 DEFAULT
 	ServiceName     string   // 注册名。别的服务按这个名字发现本服务
 	DataID          string   // 业务配置的 dataId。空则回退到 <ServiceName>.yaml
-	Username        string   // nacos 鉴权凭证
-	Password        string
+	Username        string   // nacos 鉴权用户名
+	Password        string   // nacos 鉴权密码
 }
 
 // serverConfigs 地址列表 → nacos SDK 的 server 配置。
+// 返回 server 配置列表。
 func (o Options) serverConfigs() []constant.ServerConfig {
 	sc := make([]constant.ServerConfig, 0, len(o.ServerAddresses))
 	for _, raw := range o.ServerAddresses {
@@ -57,7 +62,8 @@ func (o Options) serverConfigs() []constant.ServerConfig {
 	return sc
 }
 
-// GroupOrDefault 归一化后的 group 名。
+// GroupOrDefault 归一化后的 group 名，空时用 DEFAULT_GROUP。
+// 返回 group 名。
 func (o Options) GroupOrDefault() string {
 	if o.Group != "" {
 		return o.Group
@@ -65,7 +71,8 @@ func (o Options) GroupOrDefault() string {
 	return constant.DEFAULT_GROUP
 }
 
-// DataIDOrDefault 归一化后的配置 dataId。
+// DataIDOrDefault 归一化后的配置 dataId，空时回退到 <ServiceName>.yaml。
+// 返回 dataId。
 func (o Options) DataIDOrDefault() string {
 	if o.DataID != "" {
 		return o.DataID
@@ -77,6 +84,8 @@ func (o Options) DataIDOrDefault() string {
 }
 
 // NewConfigClient 构造 nacos 配置中心 client。
+// o 连接参数
+// 返回 (配置客户端, 错误)。
 func NewConfigClient(o Options) (config_client.IConfigClient, error) {
 	cc := &constant.ClientConfig{
 		NamespaceId:         o.NamespaceId,
@@ -94,8 +103,9 @@ func NewConfigClient(o Options) (config_client.IConfigClient, error) {
 	})
 }
 
-// NewNamingClient 构造命名 client，注册端和发现端共用。
-// 没配 nacos 地址时返回 nil。
+// NewNamingClient 构造命名 client，注册端和发现端共用同一个实例。
+// o 连接参数
+// 返回 (命名客户端, 关闭函数, 错误)；没配 nacos 地址时客户端返 nil。
 func NewNamingClient(o Options) (naming_client.INamingClient, func(), error) {
 	if len(o.ServerAddresses) == 0 {
 		return nil, func() {}, nil

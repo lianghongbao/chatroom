@@ -12,7 +12,8 @@ import (
 // TokenVerifierFunc 把函数适配成 TokenVerifier。
 type TokenVerifierFunc func(raw string) (string, error)
 
-// Verify 校验 token，raw 是握手带来的原始 token。
+// Verify 校验 token。
+// raw 握手带来的原始 token
 func (f TokenVerifierFunc) Verify(raw string) (string, error) {
 	return f(raw)
 }

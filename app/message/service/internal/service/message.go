@@ -15,8 +15,7 @@ type MessageService struct {
 
 	uc *biz.MessageUsecase
 	// state 消息状态机用例（撤回 / 编辑 / 已读回执）。
-	// 为 nil 时这些端点返参数错误 —— 状态机是独立能力，
-	// 不该让整个消息服务起不来。
+	// 为 nil 时这些端点返参数错误 —— 状态机是独立能力，不该让整个消息服务起不来。
 	state *biz.StateUsecase
 }
 
@@ -28,6 +27,7 @@ func NewMessageService(uc *biz.MessageUsecase, state *biz.StateUsecase) *Message
 }
 
 // SendMessage 发消息。req 是发消息请求。
+// ctx 上下文
 func (s *MessageService) SendMessage(ctx context.Context, req *pb.SendMessageRequest) (*pb.SendMessageReply, error) {
 	if req == nil || req.GetConversationId() == 0 {
 		return nil, biz.ErrMessageInvalidArgument
@@ -49,6 +49,7 @@ func (s *MessageService) SendMessage(ctx context.Context, req *pb.SendMessageReq
 }
 
 // ListMessages 拉历史消息，按 id 倒序（新的在前）。req 是历史消息请求。
+// ctx 上下文
 func (s *MessageService) ListMessages(ctx context.Context, req *pb.ListMessagesRequest) (*pb.ListMessagesReply, error) {
 	if req == nil || req.GetConversationId() == 0 {
 		return nil, biz.ErrMessageInvalidArgument
@@ -69,6 +70,7 @@ func (s *MessageService) ListMessages(ctx context.Context, req *pb.ListMessagesR
 }
 
 // ListMessagesSince 拉「比某个 id 更新的」消息，按 id 正序（旧的在前）。req 是补消息请求。
+// ctx 上下文
 func (s *MessageService) ListMessagesSince(ctx context.Context, req *pb.ListMessagesSinceRequest) (*pb.ListMessagesSinceReply, error) {
 	if req == nil || req.GetConversationId() == 0 {
 		return nil, biz.ErrMessageInvalidArgument
@@ -93,6 +95,7 @@ func (s *MessageService) ListMessagesSince(ctx context.Context, req *pb.ListMess
 }
 
 // MarkRead 清零调用方自己的会话未读数。req 是清未读请求。
+// ctx 上下文
 func (s *MessageService) MarkRead(ctx context.Context, req *pb.MarkReadRequest) (*pb.MarkReadReply, error) {
 	if req == nil || req.GetConversationId() == 0 {
 		return nil, biz.ErrMessageInvalidArgument
@@ -109,6 +112,7 @@ func (s *MessageService) MarkRead(ctx context.Context, req *pb.MarkReadRequest) 
 }
 
 // GetUnreadCount 查未读数。不传 conversation_id 时返回所有会话的未读总数。req 是查未读请求。
+// ctx 上下文
 func (s *MessageService) GetUnreadCount(ctx context.Context, req *pb.GetUnreadCountRequest) (*pb.GetUnreadCountReply, error) {
 	if req == nil {
 		return nil, biz.ErrMessageInvalidArgument
@@ -130,6 +134,7 @@ func (s *MessageService) GetUnreadCount(ctx context.Context, req *pb.GetUnreadCo
 }
 
 // GetImageUploadToken 签发聊天图片直传凭证。req 是签发请求。
+// ctx 上下文
 func (s *MessageService) GetImageUploadToken(ctx context.Context, req *pb.GetImageUploadTokenRequest) (*pb.GetImageUploadTokenReply, error) {
 	if req == nil {
 		return nil, biz.ErrMessageInvalidArgument
@@ -153,6 +158,7 @@ func (s *MessageService) GetImageUploadToken(ctx context.Context, req *pb.GetIma
 }
 
 // GetVideoUploadToken 签发聊天视频直传凭证。req 是签发请求。
+// ctx 上下文
 func (s *MessageService) GetVideoUploadToken(ctx context.Context, req *pb.GetVideoUploadTokenRequest) (*pb.GetVideoUploadTokenReply, error) {
 	if req == nil {
 		return nil, biz.ErrMessageInvalidArgument
@@ -176,6 +182,7 @@ func (s *MessageService) GetVideoUploadToken(ctx context.Context, req *pb.GetVid
 }
 
 // RevokeMessage 撤回一条消息。req 是撤回请求。
+// ctx 上下文
 func (s *MessageService) RevokeMessage(ctx context.Context, req *pb.RevokeMessageRequest) (*pb.RevokeMessageReply, error) {
 	if req == nil || req.GetMessageId() == 0 {
 		return nil, biz.ErrMessageInvalidArgument
@@ -195,6 +202,7 @@ func (s *MessageService) RevokeMessage(ctx context.Context, req *pb.RevokeMessag
 }
 
 // EditMessage 编辑一条消息。req 是编辑请求。
+// ctx 上下文
 func (s *MessageService) EditMessage(ctx context.Context, req *pb.EditMessageRequest) (*pb.EditMessageReply, error) {
 	if req == nil || req.GetMessageId() == 0 {
 		return nil, biz.ErrMessageInvalidArgument
@@ -214,6 +222,7 @@ func (s *MessageService) EditMessage(ctx context.Context, req *pb.EditMessageReq
 }
 
 // MarkMessagesRead 标记消息已读并记录回执。req 是标记请求。
+// ctx 上下文
 func (s *MessageService) MarkMessagesRead(ctx context.Context, req *pb.MarkMessagesReadRequest) (*pb.MarkMessagesReadReply, error) {
 	if req == nil || req.GetConversationId() == 0 {
 		return nil, biz.ErrMessageInvalidArgument
@@ -236,6 +245,7 @@ func (s *MessageService) MarkMessagesRead(ctx context.Context, req *pb.MarkMessa
 }
 
 // GetReadReceipts 查一条消息的已读回执。req 是查询请求。
+// ctx 上下文
 func (s *MessageService) GetReadReceipts(ctx context.Context, req *pb.GetReadReceiptsRequest) (*pb.GetReadReceiptsReply, error) {
 	if req == nil || req.GetConversationId() == 0 || req.GetMessageId() == 0 {
 		return nil, biz.ErrMessageInvalidArgument

@@ -1,4 +1,4 @@
-// 本文件是 conversation service 的**远程** gRPC client —— ws-gateway 跨进程查会话成员和未读数。
+// 本文件是 conversation service 的远程 gRPC client —— ws-gateway 跨进程查会话成员和未读数。
 package data
 
 import (
@@ -21,19 +21,19 @@ import (
 
 // RemoteConversationClient 暴露 conversation 服务里网关用到的端点，全部走服务间内部凭证。
 type RemoteConversationClient interface {
-	// CheckMembership 查某用户是不是会话成员
+	// CheckMembership 查某用户是不是会话成员。
 	CheckMembership(ctx context.Context, conversationID uint64, userID string) (bool, error)
-	// UpdateUnread 增减某成员的会话级未读数，返回更新后的值
+	// UpdateUnread 增减某成员的会话级未读数，返回更新后的值。
 	UpdateUnread(ctx context.Context, conversationID uint64, userID string, delta int32) (uint32, error)
-	// GetUnread 查某成员的会话级未读数
+	// GetUnread 查某成员的会话级未读数。
 	GetUnread(ctx context.Context, conversationID uint64, userID string) (uint32, error)
-	// ClearUnread 把某成员的会话级未读数清零
+	// ClearUnread 把某成员的会话级未读数清零。
 	ClearUnread(ctx context.Context, conversationID uint64, userID string) (uint32, error)
-	// ListUnread 查某用户在所有会话的未读数（key = conversation_id）
+	// ListUnread 查某用户在所有会话的未读数（key = conversation_id）。
 	ListUnread(ctx context.Context, userID string) (map[uint64]uint32, error)
-	// ListConversationMembers 列出会话的全部成员（不校验调用方身份）
+	// ListConversationMembers 列出会话的全部成员（不校验调用方身份）。
 	ListConversationMembers(ctx context.Context, conversationID uint64) ([]string, error)
-	// ListUserConversations 列某用户参与的所有会话 id（不校验调用方身份）
+	// ListUserConversations 列某用户参与的所有会话 id（不校验调用方身份）。
 	ListUserConversations(ctx context.Context, userID string) ([]uint64, error)
 }
 
@@ -153,7 +153,8 @@ func (c *remoteConversationGRPCClient) ClearUnread(ctx context.Context, conversa
 	return reply.GetUnreadCount(), nil
 }
 
-// ListUnread 批量查未读数。userID 是用户 ID。
+// ListUnread 批量查未读数。
+// userID 用户 ID
 func (c *remoteConversationGRPCClient) ListUnread(ctx context.Context, userID string) (map[uint64]uint32, error) {
 	if c.internalSecret == "" {
 		return nil, errNoRemoteSecret
@@ -169,7 +170,8 @@ func (c *remoteConversationGRPCClient) ListUnread(ctx context.Context, userID st
 	return per, nil
 }
 
-// ListConversationMembers 列出会话的全部成员。conversationID 是会话 ID。
+// ListConversationMembers 列出会话的全部成员。
+// conversationID 会话 ID
 func (c *remoteConversationGRPCClient) ListConversationMembers(ctx context.Context, conversationID uint64) ([]string, error) {
 	if c.internalSecret == "" {
 		return nil, errNoRemoteSecret
@@ -183,7 +185,8 @@ func (c *remoteConversationGRPCClient) ListConversationMembers(ctx context.Conte
 	return reply.GetMemberIds(), nil
 }
 
-// ListUserConversations 列某用户参与的所有会话 id。userID 是用户 ID。
+// ListUserConversations 列某用户参与的所有会话 id。
+// userID 用户 ID
 func (c *remoteConversationGRPCClient) ListUserConversations(ctx context.Context, userID string) ([]uint64, error) {
 	if c.internalSecret == "" {
 		return nil, errNoRemoteSecret
@@ -198,7 +201,7 @@ func (c *remoteConversationGRPCClient) ListUserConversations(ctx context.Context
 }
 
 // internalForwarding 把服务间内部凭证注入出站 metadata 的 X-Internal-Token 头。
-// secret 是内部凭证。
+// secret 内部凭证，为空时不注入（下游会拒掉调用）。
 func internalForwarding(secret string) middleware.Middleware {
 	return func(handler middleware.Handler) middleware.Handler {
 		return func(ctx context.Context, req any) (any, error) {

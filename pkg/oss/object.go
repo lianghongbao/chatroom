@@ -21,8 +21,7 @@ type ObjectInfo struct {
 // StatObject 查对象的元信息，确认它真的存在。
 // ctx 上下文
 // fileKey object key
-//
-// 对象不存在时返 ErrObjectNotFound。
+// 返回 (对象元信息, 错误)；对象不存在时返 ErrObjectNotFound。
 func (c *Client) StatObject(ctx context.Context, fileKey string) (*ObjectInfo, error) {
 	key := extractFileKey(fileKey)
 	if key == "" {
@@ -58,6 +57,7 @@ func (c *Client) StatObject(ctx context.Context, fileKey string) (*ObjectInfo, e
 // fileKey object key
 // maxSize 允许的最大字节数，小于等于 0 表示不限
 // allowedContentTypes 允许的 MIME 类型白名单，为空表示不限
+// 返回错误。
 //
 // 不存在时返 ErrObjectNotFound；大小超限或类型不符时返 ErrObjectMismatch。
 func (c *Client) CheckObject(ctx context.Context, fileKey string, maxSize int64, allowedContentTypes []string) error {
@@ -77,9 +77,8 @@ func (c *Client) CheckObject(ctx context.Context, fileKey string, maxSize int64,
 // ListObjects 列前缀下的对象。
 // ctx 上下文
 // prefix key 前缀
-// maxKeys 最多返回几个
-//
-// 返回 object key 列表。
+// maxKeys 最多返回几个，小于等于 0 时取 100
+// 返回 (object key 列表, 错误)。
 func (c *Client) ListObjects(ctx context.Context, prefix string, maxKeys int) ([]string, error) {
 	if maxKeys <= 0 {
 		maxKeys = 100

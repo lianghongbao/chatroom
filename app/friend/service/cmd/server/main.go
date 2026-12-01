@@ -52,6 +52,7 @@ func init() {
 // reg nacos 注册器
 // regCfg registry 配置段，用于读 ServiceName
 // obs 观测能力，用于停机时关 exporter
+// 返回 kratos 应用。
 func newApp(
 	logger *slog.Logger,
 	gs *grpc.Server,
@@ -103,7 +104,7 @@ func main() {
 	log.SetDefault(base)
 
 	// 第一阶段：只用 bootstrap.yaml + env 加载一份引导配置，从中取出
-	// registry.nacos 段。这一步不读业务配置 —— 业务配置在 nacos 上，
+	// registry.nacos 段。不读业务配置 —— 业务配置在 nacos 上，
 	// 而「连哪个 nacos」必须在连上之前就知道。
 	bootstrapOnly := config.New(
 		config.WithSource(

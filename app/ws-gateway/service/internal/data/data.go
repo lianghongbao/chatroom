@@ -20,7 +20,7 @@ type Data struct {
 }
 
 // NewData 打开 redis 客户端，返回客户端与清理函数。
-// c 是配置段。
+// c 配置段
 func NewData(c *conf.Data) (*Data, func(), error) {
 	var rdb *redis.Client
 	if rc := c.GetRedis(); rc != nil && rc.GetAddr() != "" {
@@ -30,6 +30,7 @@ func NewData(c *conf.Data) (*Data, func(), error) {
 			// Redis 设了 requirepass —— 密码走 env 注入，不进版本库。
 			Password: rc.GetPassword(),
 			// DB 号把 chatroom 的 key 跟同实例的其他应用分开。
+			// 注意：Pub/Sub 不按 DB 隔离，频道名才是隔离手段。
 			DB:           int(rc.GetDb()),
 			ReadTimeout:  durationOf(rc.GetReadTimeout()),
 			WriteTimeout: durationOf(rc.GetWriteTimeout()),

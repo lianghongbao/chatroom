@@ -13,12 +13,13 @@ import (
 )
 
 // friendRepo biz.FriendRepo 的 ent 实现。
-// 表 friends 上挂 (user_id, friend_id) unique、(friend_id)、(user_id, id) 三个索引。
+// 表 friends 上挂 (user_id, friend_id) unique、pair_key unique、(friend_id)、(user_id, id) 四个索引。
 type friendRepo struct {
 	data *Data
 }
 
-// NewFriendRepo 构造 biz.FriendRepo 的 ent 实现。data 是数据层实例。
+// NewFriendRepo 构造 biz.FriendRepo 的 ent 实现。
+// data 数据层实例
 func NewFriendRepo(data *Data) biz.FriendRepo {
 	return &friendRepo{data: data}
 }
@@ -36,7 +37,10 @@ func toBizFriend(po *ent.Friend) *biz.Friend {
 	}
 }
 
-// Save 新建好友关系。f 是待落库的关系；撞唯一索引时折叠为 ErrFriendAlreadyApplied。
+// Save 新建好友关系。
+// f 待落库的关系
+// 撞 pair_key 唯一索引时折叠为 ErrFriendAlreadyApplied。
+// 返回 (记录主键, 错误)。
 func (r *friendRepo) Save(ctx context.Context, f *biz.Friend) (uint64, error) {
 	po, err := r.data.db.Friend.Create().
 		SetUserID(f.UserID).SetFriendID(f.FriendID).
@@ -47,8 +51,8 @@ func (r *friendRepo) Save(ctx context.Context, f *biz.Friend) (uint64, error) {
 		if ent.IsConstraintError(err) {
 			return 0, biz.ErrFriendAlreadyApplied
 		}
-		// 并发插同一条 pair_key 时 InnoDB 可能报死锁（1213）而不是
-		// 唯一索引冲突（1062）。这两种情况语义一样：这条「两人对」已经有人建了。
+		// 并发插同一条 pair_key 时 InnoDB 可能报死锁（1213）而不是唯一索引冲突（1062）。
+		// 两者语义一样：这条「两人对」已经有人建了。
 		if isDeadlockErr(err) {
 			return 0, biz.ErrFriendAlreadyApplied
 		}
@@ -58,6 +62,8 @@ func (r *friendRepo) Save(ctx context.Context, f *biz.Friend) (uint64, error) {
 }
 
 // isDeadlockErr 判断 err 是否是 InnoDB 死锁（1213）或锁等待超时（1205）。
+// err 待判定的错误
+// 返回 true 表示是死锁类错误。
 func isDeadlockErr(err error) bool {
 	if err == nil {
 		return false
@@ -72,6 +78,7 @@ func isDeadlockErr(err error) bool {
 // pairKey 归一化的「两人对」唯一键：两个 uid 升序拼成 "a,b"。
 // a uid
 // b uid
+// 返回拼好的 pair_key。
 func pairKey(a, b string) string {
 	if a > b {
 		a, b = b, a
@@ -79,7 +86,9 @@ func pairKey(a, b string) string {
 	return a + "," + b
 }
 
-// FindByID 按主键查好友关系。id 是记录主键，找不到返 ErrFriendNotFound。
+// FindByID 按主键查好友关系。
+// id 记录主键，找不到返 ErrFriendNotFound
+// 返回 (好友关系, 错误)。
 func (r *friendRepo) FindByID(ctx context.Context, id uint64) (*biz.Friend, error) {
 	po, err := r.data.db.Friend.Get(ctx, id)
 	if err != nil {
@@ -94,6 +103,7 @@ func (r *friendRepo) FindByID(ctx context.Context, id uint64) (*biz.Friend, erro
 // FindByPair 按 (user_id, friend_id) 正向查。
 // userID 发起方
 // friendID 接收方，找不到返 ErrFriendNotFound
+// 返回 (好友关系, 错误)。
 func (r *friendRepo) FindByPair(ctx context.Context, userID, friendID string) (*biz.Friend, error) {
 	po, err := r.data.db.Friend.Query().
 		Where(friend.UserIDEQ(userID), friend.FriendIDEQ(friendID)).Only(ctx)
@@ -109,7 +119,7 @@ func (r *friendRepo) FindByPair(ctx context.Context, userID, friendID string) (*
 // FindBothDirections 一次查 (a,b) 和 (b,a) 两条。
 // a uid
 // b uid
-// 0 条时返 (nil, nil, nil)。
+// 返回 (正向记录, 反向记录, 错误)。0 条时返 (nil, nil, nil)。
 func (r *friendRepo) FindBothDirections(ctx context.Context, a, b string) (*biz.Friend, *biz.Friend, error) {
 	pos, err := r.data.db.Friend.Query().
 		Where(friend.Or(
@@ -137,6 +147,7 @@ func (r *friendRepo) FindBothDirections(ctx context.Context, a, b string) (*biz.
 // cursor 上一页末位 ID
 // limit 每页条数
 // 双向命中：userID 既可能在 user_id 列也可能在 friend_id 列。
+// 返回 (好友关系列表, 错误)。
 func (r *friendRepo) FindAcceptedByUserIDAndID(ctx context.Context, userID string, cursor uint64, limit int) ([]*biz.Friend, error) {
 	q := r.data.db.Friend.Query().
 		Where(
@@ -168,7 +179,9 @@ func (r *friendRepo) FindAcceptedByUserIDAndID(ctx context.Context, userID strin
 // id 记录主键
 // recipientID 接收方 ID
 // from 状态迁移的起点
-// to 状态迁移的终点，命中 0 行折叠 ErrFriendNotFound
+// to 状态迁移的终点
+// 命中 0 行折叠 ErrFriendNotFound。
+// 返回 (更新后的好友关系, 错误)。
 func (r *friendRepo) UpdateStatusIfRecipient(ctx context.Context, id uint64, recipientID string, from, to biz.FriendStatus) (*biz.Friend, error) {
 	n, err := r.data.db.Friend.Update().
 		Where(friend.IDEQ(id), friend.FriendIDEQ(recipientID), friend.StatusEQ(uint8(from))).
@@ -190,7 +203,9 @@ func (r *friendRepo) UpdateStatusIfRecipient(ctx context.Context, id uint64, rec
 	return toBizFriend(po), nil
 }
 
-// GetRecipientAndStatus 鉴权失败后的最小探测。id 是记录主键，返回接收方 ID 与状态。
+// GetRecipientAndStatus 鉴权失败后的最小探测。
+// id 记录主键
+// 返回 (接收方 ID, 状态, 错误)。
 func (r *friendRepo) GetRecipientAndStatus(ctx context.Context, id uint64) (string, biz.FriendStatus, error) {
 	po, err := r.data.db.Friend.Get(ctx, id)
 	if err != nil {
@@ -206,6 +221,7 @@ func (r *friendRepo) GetRecipientAndStatus(ctx context.Context, id uint64) (stri
 // recipientID 接收方 ID
 // cursor 上一页末位 ID
 // limit 每页条数
+// 返回 (申请列表, 错误)。
 func (r *friendRepo) FindPendingByRecipientID(ctx context.Context, recipientID string, cursor uint64, limit int) ([]*biz.Friend, error) {
 	q := r.data.db.Friend.Query().
 		Where(friend.FriendIDEQ(recipientID), friend.StatusEQ(uint8(biz.FriendStatusPending))).
@@ -227,7 +243,9 @@ func (r *friendRepo) FindPendingByRecipientID(ctx context.Context, recipientID s
 	return out, nil
 }
 
-// CountPendingByRecipientID 收件箱计数。recipientID 是接收方 ID。
+// CountPendingByRecipientID 收件箱计数。
+// recipientID 接收方 ID
+// 返回 (待处理数, 错误)。
 func (r *friendRepo) CountPendingByRecipientID(ctx context.Context, recipientID string) (uint64, error) {
 	n, err := r.data.db.Friend.Query().
 		Where(friend.FriendIDEQ(recipientID), friend.StatusEQ(uint8(biz.FriendStatusPending))).
@@ -242,6 +260,7 @@ func (r *friendRepo) CountPendingByRecipientID(ctx context.Context, recipientID 
 // callerID uid
 // otherID 对方 uid
 // 仅删 status=ACCEPTED 的记录；deleted=true 表示删了至少一条。
+// 返回 (是否删掉, 错误)。
 func (r *friendRepo) DeleteByEitherPair(ctx context.Context, callerID, otherID string) (bool, error) {
 	if r.data == nil || r.data.db == nil {
 		// nil 说明内部 DI 失败，不是 caller 输入错。
@@ -317,6 +336,7 @@ func (r *friendRepo) DeleteByEitherPair(ctx context.Context, callerID, otherID s
 // DeleteByPair 按正向 (user_id, friend_id) 单条删。
 // userID 发起方
 // friendID 接收方，不命中返 ErrFriendNotFound
+// 返回错误。
 func (r *friendRepo) DeleteByPair(ctx context.Context, userID, friendID string) error {
 	n, err := r.data.db.Friend.Delete().
 		Where(friend.UserIDEQ(userID), friend.FriendIDEQ(friendID)).Exec(ctx)
