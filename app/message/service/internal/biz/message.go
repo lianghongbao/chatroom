@@ -19,7 +19,25 @@ type Message struct {
 	Type           MessageType
 	Content        string
 	CreatedAt      time.Time
+	// Status 消息状态。零值按 MessageStatusNormal 处理。
+	Status MessageStatus
+	// RevokedAt 撤回时间。没撤回过是 nil。
+	RevokedAt *time.Time
+	// EditedAt 最后一次编辑时间。没编辑过是 nil。
+	EditedAt *time.Time
 }
+
+// MessageStatus 消息状态。
+type MessageStatus uint8
+
+const (
+	// MessageStatusNormal 正常。
+	MessageStatusNormal MessageStatus = 1
+	// MessageStatusRevoked 已撤回 —— Content 被清空。
+	MessageStatusRevoked MessageStatus = 2
+	// MessageStatusEdited 已编辑 —— Content 是编辑后的内容。
+	MessageStatusEdited MessageStatus = 3
+)
 
 // MessageType 消息类型。
 type MessageType uint8
@@ -44,6 +62,17 @@ var (
 	ErrMessageNotMember               = kratoserrors.Forbidden(v1.ErrorReason_MESSAGE_NOT_MEMBER.String(), "caller is not a member of this conversation")
 	ErrMessageContentTooLong          = kratoserrors.BadRequest(v1.ErrorReason_MESSAGE_CONTENT_TOO_LONG.String(), "message content too long")
 	ErrMessageConversationUnavailable = kratoserrors.ServiceUnavailable(v1.ErrorReason_MESSAGE_CONVERSATION_UNAVAILABLE.String(), "conversation service unavailable")
+
+	// ErrMessageRevoked 消息已撤回 —— 不能撤回第二次，也不能编辑。
+	ErrMessageRevoked = kratoserrors.BadRequest(v1.ErrorReason_MESSAGE_REVOKED.String(), "message has been revoked")
+	// ErrMessageNotSender 调用方不是消息发送者 —— 撤回 / 编辑只能操作自己的消息。
+	ErrMessageNotSender = kratoserrors.Forbidden(v1.ErrorReason_MESSAGE_NOT_SENDER.String(), "caller is not the sender of this message")
+	// ErrMessageRevokeTimeout 超过撤回时间窗。
+	ErrMessageRevokeTimeout = kratoserrors.BadRequest(v1.ErrorReason_MESSAGE_REVOKE_TIMEOUT.String(), "revoke window has expired")
+	// ErrMessageEditNotSupported 该消息类型不支持编辑（图片 / 表情 / 视频）。
+	ErrMessageEditNotSupported = kratoserrors.BadRequest(v1.ErrorReason_MESSAGE_EDIT_NOT_SUPPORTED.String(), "message type does not support editing")
+	// ErrMessageEditTimeout 超过编辑时间窗。
+	ErrMessageEditTimeout = kratoserrors.BadRequest(v1.ErrorReason_MESSAGE_EDIT_TIMEOUT.String(), "edit window has expired")
 )
 
 // MessageRepo 消息仓储接口。
@@ -61,6 +90,21 @@ type MessageRepo interface {
 	// sinceID 0 表示从头拉
 	// limit 单页条数
 	ListSince(ctx context.Context, conversationID, sinceID uint64, limit int) ([]*Message, uint64, bool, error)
+	// GetByID 按 id 查一条消息。找不到返 (nil, nil) —— 不是错误。
+	// messageID 消息 id
+	GetByID(ctx context.Context, messageID uint64) (*Message, error)
+	// Revoke 撤回一条消息：清空 content，状态改 REVOKED，写撤回时间。
+	// 消息不存在时返 ErrMessageNotFound。
+	// 幂等由调用方保证 —— 重复撤回由 biz 层先查状态挡掉。
+	// messageID 消息 id
+	// at 撤回时间
+	Revoke(ctx context.Context, messageID uint64, at time.Time) (*Message, error)
+	// Edit 改一条消息的内容：写新 content，状态改 EDITED，写编辑时间。
+	// 消息不存在时返 ErrMessageNotFound。
+	// messageID 消息 id
+	// content 新内容
+	// at 编辑时间
+	Edit(ctx context.Context, messageID uint64, content string, at time.Time) (*Message, error)
 }
 
 // ConversationMembershipChecker 校验调用方是不是会话成员（跨服务 conversation 服务）。
@@ -355,6 +399,35 @@ type ConversationMemberLister interface {
 	// ListConversationMembers 返回会话成员 uid 列表。
 	// conversationID 会话 ID
 	ListConversationMembers(ctx context.Context, conversationID uint64) ([]string, error)
+}
+
+// ReadReceiptRecorder 记录已读回执（跨服务 conversation 服务）。
+//
+// 回执存在 conversation 服务 —— 「谁读了」是会话成员关系，不是消息属性。
+// message 服务只负责编排：确认是会员 → 让 conversation 记回执 → 清未读数。
+type ReadReceiptRecorder interface {
+	// MarkRead 记录「某成员读到了某条消息」，返回新增的回执条数。
+	// 重复标记同一条消息返回 0（幂等）。
+	// conversationID 会话 ID
+	// upToMessageID 读到哪条为止（含）
+	// userID 读的人 uid
+	MarkRead(ctx context.Context, conversationID, upToMessageID uint64, userID string) (uint32, error)
+	// ListReadMessageIDs 列某成员在某会话里读过的消息 id。
+	// conversationID 会话 ID
+	// userID 用户 id
+	ListReadMessageIDs(ctx context.Context, conversationID uint64, userID string) ([]uint64, error)
+	// ListReceipts 列读了某条消息的成员。
+	// conversationID 会话 ID
+	// messageID 消息 id
+	ListReceipts(ctx context.Context, conversationID, messageID uint64) ([]ReadReceipt, error)
+}
+
+// ReadReceipt 一条已读回执。
+type ReadReceipt struct {
+	// UserID 读的人 uid。
+	UserID string
+	// ReadAt 读的时间。
+	ReadAt time.Time
 }
 
 // MarkRead 清零某个会话的未读数。

@@ -348,6 +348,9 @@ refresh token 在 Redis 中按 jti 存储，注销即刻删除；access token �
 | `/api.conversation.v1.Conversation/ListUnread` | message | 查询所有会话的未读数（角标） |
 | `/api.conversation.v1.Conversation/ListConversationMembers` | ws-gateway | 计算广播目标（网关无用户身份） |
 | `/api.conversation.v1.Conversation/ListUserConversations` | ws-gateway | 用户上下线时定位其所属会话，以便通知同伴 |
+| `/api.conversation.v1.Conversation/MarkMessagesRead` | message | 记录已读回执（回执存在 conversation 服务） |
+| `/api.conversation.v1.Conversation/ListReadReceipts` | message | 列读了某条消息的成员 |
+| `/api.conversation.v1.Conversation/ListReadMessageIDs` | message | 列某成员读过的消息 id（锚点） |
 
 前两个 user 端点均跳过 `is_visible_to_stranger` 判定 —— 同会话成员与已添加好友之间
 应互相可见，陌生人可见性防护不应构成阻碍。
@@ -545,6 +548,28 @@ grpc.WithMiddleware(
     避免一次注定失败的直传，并非强制的唯一保障。
   - 视频消息的 `content` 存储视频 URL（与图片一致存储 URL），后端会校验该地址
     确由本服务签发、对象真实存在、大小与类型符合策略 —— 外部链接将被拒绝。
+
+### 消息状态机
+
+消息发出之后还能**撤回**、**编辑**、标记**已读回执**。规则见
+[docs/message-state.md](docs/message-state.md)，这里只列无法从代码直接推断的几条。
+
+- **撤回与编辑都只对发送者本人开放**，且只在发送后的**时间窗**内（默认 2 分钟，
+  可配置）。窗口从**发送时间**算，不是从「第一次尝试撤回」算 ——
+  后者会让反复失败重试无限延长窗口，等于没有窗口。
+- **撤回是幂等的**：撤回过的消息再撤一次返回已撤回状态而不是报错。
+  客户端网络抖动时会重试，报错会让用户以为撤回失败了。
+- **只有文本消息能编辑**。图片 / 表情 / 视频的 `content` 是 URL 或表情字符，
+  改了也对不上上传时签发的凭证校验 —— 要换内容直接重发一条。
+- **状态变更走同一个 `message` 帧广播**，不新开 revoke / edit 帧类型。
+  客户端按 `message_id` 找到本地那条消息改状态。多一套帧类型会让客户端多一套分支，
+  消息列表里还容易漏处理。
+- **已读回执存在 conversation 服务，不在 message 服务**。「谁读了」是
+  **会话成员关系**，不是消息属性 —— 一条消息可能被多个人读，消息本身表达不了。
+  回执服务跨进程调用（`X-Internal-Token`），message 服务是调用方。
+- **回执存的是锚点不是逐条记录**：「某成员读到了第 N 条」。数据量从
+  O(消息数 × 成员数) 降到 O(成员数)。message 服务才知道「消息 id → 真实存在」
+  的映射（id 是全局自增主键，不连续），所以由它按 id ≤ 锚点过滤。
 
 ### WebSocket 网关
 
@@ -755,6 +780,7 @@ make test
 | [docs/cross-service.md](docs/cross-service.md) | 跨服务调用、契约、降级、熔断、Redis key、实践问题 |
 | [docs/errors.md](docs/errors.md) | 错误码总表：reason → HTTP 状态码、响应结构、契约约束 |
 | [docs/ws-gateway.md](docs/ws-gateway.md) | WebSocket 网关协议帧全表、消息流转、多实例、准入限制 |
+| [docs/message-state.md](docs/message-state.md) | 消息状态机：撤回 / 编辑 / 已读回执、时间窗、广播语义 |
 | [docs/schema.md](docs/schema.md) | 表结构变更、ent auto-migrate、并发 DDL、单聊唯一性 |
 | [docs/codegen.md](docs/codegen.md) | 代码生成约定、protoc proto_path、kratos CLI |
 | [docs/ops.md](docs/ops.md) | 配置加载顺序、健康检查、可观测性、连接池、本地环境、部署 |

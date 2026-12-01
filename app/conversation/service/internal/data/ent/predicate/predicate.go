@@ -11,3 +11,6 @@ type Conversation func(*sql.Selector)
 
 // ConversationMember is the predicate function for conversationmember builders.
 type ConversationMember func(*sql.Selector)
+
+// ReadReceipt is the predicate function for readreceipt builders.
+type ReadReceipt func(*sql.Selector)

@@ -92,6 +92,62 @@ func (MessageType) EnumDescriptor() ([]byte, []int) {
 	return file_message_service_v1_message_proto_rawDescGZIP(), []int{0}
 }
 
+// MessageStatus 消息状态。
+type MessageStatus int32
+
+const (
+	MessageStatus_MESSAGE_STATUS_UNSPECIFIED MessageStatus = 0
+	// 正常。
+	MessageStatus_MESSAGE_STATUS_NORMAL MessageStatus = 1
+	// 已撤回 —— content 被清空。
+	MessageStatus_MESSAGE_STATUS_REVOKED MessageStatus = 2
+	// 已编辑 —— content 是编辑后的内容，edited_at 有值。
+	MessageStatus_MESSAGE_STATUS_EDITED MessageStatus = 3
+)
+
+// Enum value maps for MessageStatus.
+var (
+	MessageStatus_name = map[int32]string{
+		0: "MESSAGE_STATUS_UNSPECIFIED",
+		1: "MESSAGE_STATUS_NORMAL",
+		2: "MESSAGE_STATUS_REVOKED",
+		3: "MESSAGE_STATUS_EDITED",
+	}
+	MessageStatus_value = map[string]int32{
+		"MESSAGE_STATUS_UNSPECIFIED": 0,
+		"MESSAGE_STATUS_NORMAL":      1,
+		"MESSAGE_STATUS_REVOKED":     2,
+		"MESSAGE_STATUS_EDITED":      3,
+	}
+)
+
+func (x MessageStatus) Enum() *MessageStatus {
+	p := new(MessageStatus)
+	*p = x
+	return p
+}
+
+func (x MessageStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MessageStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_message_service_v1_message_proto_enumTypes[1].Descriptor()
+}
+
+func (MessageStatus) Type() protoreflect.EnumType {
+	return &file_message_service_v1_message_proto_enumTypes[1]
+}
+
+func (x MessageStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MessageStatus.Descriptor instead.
+func (MessageStatus) EnumDescriptor() ([]byte, []int) {
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{1}
+}
+
 // MessageInfo 一条消息。
 type MessageInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -105,9 +161,23 @@ type MessageInfo struct {
 	Type MessageType `protobuf:"varint,4,opt,name=type,proto3,enum=api.message.v1.MessageType" json:"type,omitempty"`
 	// 消息内容。文本消息是原文，图片消息是图片 URL，表情消息是表情字符，
 	// 视频消息是视频 URL。
+	//
+	// **已撤回的消息这个字段是空串** —— 撤回后原内容不再下发。
 	Content string `protobuf:"bytes,5,opt,name=content,proto3" json:"content,omitempty"`
 	// 发送时间（Unix 秒）。
-	CreatedAt     int64 `protobuf:"varint,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	CreatedAt int64 `protobuf:"varint,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// 消息状态。缺省按 NORMAL 处理。
+	Status MessageStatus `protobuf:"varint,7,opt,name=status,proto3,enum=api.message.v1.MessageStatus" json:"status,omitempty"`
+	// 撤回时间（Unix 秒）。没撤回过是 0。
+	RevokedAt int64 `protobuf:"varint,8,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	// 最后一次编辑时间（Unix 秒）。没编辑过是 0。
+	EditedAt int64 `protobuf:"varint,9,opt,name=edited_at,json=editedAt,proto3" json:"edited_at,omitempty"`
+	// 这条消息被读过吗。true 表示有至少一个会话成员读过。
+	//
+	// 粗粒度的 —— 精确到「谁读了」用 GetReadReceipts 查。
+	// 这个字段是为了让消息列表**一次拉完**就能渲染「已读」标记，
+	// 不必对每条消息再发一个请求。
+	Read          bool `protobuf:"varint,10,opt,name=read,proto3" json:"read,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -182,6 +252,34 @@ func (x *MessageInfo) GetCreatedAt() int64 {
 		return x.CreatedAt
 	}
 	return 0
+}
+
+func (x *MessageInfo) GetStatus() MessageStatus {
+	if x != nil {
+		return x.Status
+	}
+	return MessageStatus_MESSAGE_STATUS_UNSPECIFIED
+}
+
+func (x *MessageInfo) GetRevokedAt() int64 {
+	if x != nil {
+		return x.RevokedAt
+	}
+	return 0
+}
+
+func (x *MessageInfo) GetEditedAt() int64 {
+	if x != nil {
+		return x.EditedAt
+	}
+	return 0
+}
+
+func (x *MessageInfo) GetRead() bool {
+	if x != nil {
+		return x.Read
+	}
+	return false
 }
 
 // SendMessageRequest 发消息。
@@ -741,6 +839,489 @@ func (x *GetUnreadCountReply) GetPerConversation() map[uint64]uint32 {
 	return nil
 }
 
+// RevokeMessageRequest 撤回消息。
+type RevokeMessageRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 要撤回的消息 ID。
+	MessageId     uint64 `protobuf:"varint,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeMessageRequest) Reset() {
+	*x = RevokeMessageRequest{}
+	mi := &file_message_service_v1_message_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeMessageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeMessageRequest) ProtoMessage() {}
+
+func (x *RevokeMessageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_message_service_v1_message_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeMessageRequest.ProtoReflect.Descriptor instead.
+func (*RevokeMessageRequest) Descriptor() ([]byte, []int) {
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *RevokeMessageRequest) GetMessageId() uint64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
+}
+
+// RevokeMessageReply 撤回结果。
+type RevokeMessageReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 撤回后的消息（状态 REVOKED，content 已清空）。
+	Message       *MessageInfo `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeMessageReply) Reset() {
+	*x = RevokeMessageReply{}
+	mi := &file_message_service_v1_message_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeMessageReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeMessageReply) ProtoMessage() {}
+
+func (x *RevokeMessageReply) ProtoReflect() protoreflect.Message {
+	mi := &file_message_service_v1_message_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeMessageReply.ProtoReflect.Descriptor instead.
+func (*RevokeMessageReply) Descriptor() ([]byte, []int) {
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *RevokeMessageReply) GetMessage() *MessageInfo {
+	if x != nil {
+		return x.Message
+	}
+	return nil
+}
+
+// EditMessageRequest 编辑消息。
+type EditMessageRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 要编辑的消息 ID。
+	MessageId uint64 `protobuf:"varint,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	// 新的消息内容。只能是文本消息，所以这里是纯文本。
+	Content       string `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EditMessageRequest) Reset() {
+	*x = EditMessageRequest{}
+	mi := &file_message_service_v1_message_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EditMessageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EditMessageRequest) ProtoMessage() {}
+
+func (x *EditMessageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_message_service_v1_message_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EditMessageRequest.ProtoReflect.Descriptor instead.
+func (*EditMessageRequest) Descriptor() ([]byte, []int) {
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *EditMessageRequest) GetMessageId() uint64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
+}
+
+func (x *EditMessageRequest) GetContent() string {
+	if x != nil {
+		return x.Content
+	}
+	return ""
+}
+
+// EditMessageReply 编辑结果。
+type EditMessageReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 编辑后的消息（状态 EDITED，edited_at 有值）。
+	Message       *MessageInfo `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EditMessageReply) Reset() {
+	*x = EditMessageReply{}
+	mi := &file_message_service_v1_message_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EditMessageReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EditMessageReply) ProtoMessage() {}
+
+func (x *EditMessageReply) ProtoReflect() protoreflect.Message {
+	mi := &file_message_service_v1_message_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EditMessageReply.ProtoReflect.Descriptor instead.
+func (*EditMessageReply) Descriptor() ([]byte, []int) {
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *EditMessageReply) GetMessage() *MessageInfo {
+	if x != nil {
+		return x.Message
+	}
+	return nil
+}
+
+// MarkMessagesReadRequest 标记已读。
+type MarkMessagesReadRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 会话 ID。
+	ConversationId uint64 `protobuf:"varint,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	// 读到哪条为止（含）。这条及之前的消息都算已读。
+	//
+	// 0 表示不指定 —— 只更新回执，不动会话级未读数。
+	UpToMessageId uint64 `protobuf:"varint,2,opt,name=up_to_message_id,json=upToMessageId,proto3" json:"up_to_message_id,omitempty"`
+	// 要不要同时清零会话级未读数。默认 true —— 客户端标记已读时
+	// 顺手清角标是常规行为。
+	//
+	// 用 optional：普通 bool 分不清「没传」和「传了 false」，
+	// 没传时按 true 处理（proto3 里 optional 才有 presence）。
+	ClearUnread   *bool `protobuf:"varint,3,opt,name=clear_unread,json=clearUnread,proto3,oneof" json:"clear_unread,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MarkMessagesReadRequest) Reset() {
+	*x = MarkMessagesReadRequest{}
+	mi := &file_message_service_v1_message_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarkMessagesReadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarkMessagesReadRequest) ProtoMessage() {}
+
+func (x *MarkMessagesReadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_message_service_v1_message_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarkMessagesReadRequest.ProtoReflect.Descriptor instead.
+func (*MarkMessagesReadRequest) Descriptor() ([]byte, []int) {
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *MarkMessagesReadRequest) GetConversationId() uint64 {
+	if x != nil {
+		return x.ConversationId
+	}
+	return 0
+}
+
+func (x *MarkMessagesReadRequest) GetUpToMessageId() uint64 {
+	if x != nil {
+		return x.UpToMessageId
+	}
+	return 0
+}
+
+func (x *MarkMessagesReadRequest) GetClearUnread() bool {
+	if x != nil && x.ClearUnread != nil {
+		return *x.ClearUnread
+	}
+	return false
+}
+
+// MarkMessagesReadReply 标记已读的结果。
+type MarkMessagesReadReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 标记了多少条消息的已读回执。
+	MarkedCount uint32 `protobuf:"varint,1,opt,name=marked_count,json=markedCount,proto3" json:"marked_count,omitempty"`
+	// 清零后的会话级未读数。clear_unread 为 false 时是原值。
+	UnreadCount   uint32 `protobuf:"varint,2,opt,name=unread_count,json=unreadCount,proto3" json:"unread_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MarkMessagesReadReply) Reset() {
+	*x = MarkMessagesReadReply{}
+	mi := &file_message_service_v1_message_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarkMessagesReadReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarkMessagesReadReply) ProtoMessage() {}
+
+func (x *MarkMessagesReadReply) ProtoReflect() protoreflect.Message {
+	mi := &file_message_service_v1_message_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarkMessagesReadReply.ProtoReflect.Descriptor instead.
+func (*MarkMessagesReadReply) Descriptor() ([]byte, []int) {
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *MarkMessagesReadReply) GetMarkedCount() uint32 {
+	if x != nil {
+		return x.MarkedCount
+	}
+	return 0
+}
+
+func (x *MarkMessagesReadReply) GetUnreadCount() uint32 {
+	if x != nil {
+		return x.UnreadCount
+	}
+	return 0
+}
+
+// ReadReceipt 一条已读回执。
+type ReadReceipt struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 读的人 uid。
+	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// 读的时间（Unix 秒）。
+	ReadAt        int64 `protobuf:"varint,2,opt,name=read_at,json=readAt,proto3" json:"read_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadReceipt) Reset() {
+	*x = ReadReceipt{}
+	mi := &file_message_service_v1_message_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadReceipt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadReceipt) ProtoMessage() {}
+
+func (x *ReadReceipt) ProtoReflect() protoreflect.Message {
+	mi := &file_message_service_v1_message_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadReceipt.ProtoReflect.Descriptor instead.
+func (*ReadReceipt) Descriptor() ([]byte, []int) {
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ReadReceipt) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *ReadReceipt) GetReadAt() int64 {
+	if x != nil {
+		return x.ReadAt
+	}
+	return 0
+}
+
+// GetReadReceiptsRequest 查已读回执。
+type GetReadReceiptsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 会话 ID。
+	ConversationId uint64 `protobuf:"varint,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	// 消息 ID。
+	MessageId     uint64 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetReadReceiptsRequest) Reset() {
+	*x = GetReadReceiptsRequest{}
+	mi := &file_message_service_v1_message_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetReadReceiptsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetReadReceiptsRequest) ProtoMessage() {}
+
+func (x *GetReadReceiptsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_message_service_v1_message_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetReadReceiptsRequest.ProtoReflect.Descriptor instead.
+func (*GetReadReceiptsRequest) Descriptor() ([]byte, []int) {
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GetReadReceiptsRequest) GetConversationId() uint64 {
+	if x != nil {
+		return x.ConversationId
+	}
+	return 0
+}
+
+func (x *GetReadReceiptsRequest) GetMessageId() uint64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
+}
+
+// GetReadReceiptsReply 已读回执列表。
+type GetReadReceiptsReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 读了这条消息的成员，按读的时间正序（先读的在前）。
+	Receipts []*ReadReceipt `protobuf:"bytes,1,rep,name=receipts,proto3" json:"receipts,omitempty"`
+	// 读了这条消息的总人数。
+	ReadCount     uint32 `protobuf:"varint,2,opt,name=read_count,json=readCount,proto3" json:"read_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetReadReceiptsReply) Reset() {
+	*x = GetReadReceiptsReply{}
+	mi := &file_message_service_v1_message_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetReadReceiptsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetReadReceiptsReply) ProtoMessage() {}
+
+func (x *GetReadReceiptsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_message_service_v1_message_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetReadReceiptsReply.ProtoReflect.Descriptor instead.
+func (*GetReadReceiptsReply) Descriptor() ([]byte, []int) {
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *GetReadReceiptsReply) GetReceipts() []*ReadReceipt {
+	if x != nil {
+		return x.Receipts
+	}
+	return nil
+}
+
+func (x *GetReadReceiptsReply) GetReadCount() uint32 {
+	if x != nil {
+		return x.ReadCount
+	}
+	return 0
+}
+
 // GetImageUploadTokenRequest 签发聊天图片直传凭证。
 type GetImageUploadTokenRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -752,7 +1333,7 @@ type GetImageUploadTokenRequest struct {
 
 func (x *GetImageUploadTokenRequest) Reset() {
 	*x = GetImageUploadTokenRequest{}
-	mi := &file_message_service_v1_message_proto_msgTypes[11]
+	mi := &file_message_service_v1_message_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -764,7 +1345,7 @@ func (x *GetImageUploadTokenRequest) String() string {
 func (*GetImageUploadTokenRequest) ProtoMessage() {}
 
 func (x *GetImageUploadTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_v1_message_proto_msgTypes[11]
+	mi := &file_message_service_v1_message_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -777,7 +1358,7 @@ func (x *GetImageUploadTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetImageUploadTokenRequest.ProtoReflect.Descriptor instead.
 func (*GetImageUploadTokenRequest) Descriptor() ([]byte, []int) {
-	return file_message_service_v1_message_proto_rawDescGZIP(), []int{11}
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetImageUploadTokenRequest) GetExt() string {
@@ -822,7 +1403,7 @@ type GetImageUploadTokenReply struct {
 
 func (x *GetImageUploadTokenReply) Reset() {
 	*x = GetImageUploadTokenReply{}
-	mi := &file_message_service_v1_message_proto_msgTypes[12]
+	mi := &file_message_service_v1_message_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -834,7 +1415,7 @@ func (x *GetImageUploadTokenReply) String() string {
 func (*GetImageUploadTokenReply) ProtoMessage() {}
 
 func (x *GetImageUploadTokenReply) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_v1_message_proto_msgTypes[12]
+	mi := &file_message_service_v1_message_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -847,7 +1428,7 @@ func (x *GetImageUploadTokenReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetImageUploadTokenReply.ProtoReflect.Descriptor instead.
 func (*GetImageUploadTokenReply) Descriptor() ([]byte, []int) {
-	return file_message_service_v1_message_proto_rawDescGZIP(), []int{12}
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetImageUploadTokenReply) GetHost() string {
@@ -903,7 +1484,7 @@ type GetVideoUploadTokenRequest struct {
 
 func (x *GetVideoUploadTokenRequest) Reset() {
 	*x = GetVideoUploadTokenRequest{}
-	mi := &file_message_service_v1_message_proto_msgTypes[13]
+	mi := &file_message_service_v1_message_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -915,7 +1496,7 @@ func (x *GetVideoUploadTokenRequest) String() string {
 func (*GetVideoUploadTokenRequest) ProtoMessage() {}
 
 func (x *GetVideoUploadTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_v1_message_proto_msgTypes[13]
+	mi := &file_message_service_v1_message_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -928,7 +1509,7 @@ func (x *GetVideoUploadTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetVideoUploadTokenRequest.ProtoReflect.Descriptor instead.
 func (*GetVideoUploadTokenRequest) Descriptor() ([]byte, []int) {
-	return file_message_service_v1_message_proto_rawDescGZIP(), []int{13}
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetVideoUploadTokenRequest) GetExt() string {
@@ -976,7 +1557,7 @@ type GetVideoUploadTokenReply struct {
 
 func (x *GetVideoUploadTokenReply) Reset() {
 	*x = GetVideoUploadTokenReply{}
-	mi := &file_message_service_v1_message_proto_msgTypes[14]
+	mi := &file_message_service_v1_message_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -988,7 +1569,7 @@ func (x *GetVideoUploadTokenReply) String() string {
 func (*GetVideoUploadTokenReply) ProtoMessage() {}
 
 func (x *GetVideoUploadTokenReply) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_v1_message_proto_msgTypes[14]
+	mi := &file_message_service_v1_message_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1001,7 +1582,7 @@ func (x *GetVideoUploadTokenReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetVideoUploadTokenReply.ProtoReflect.Descriptor instead.
 func (*GetVideoUploadTokenReply) Descriptor() ([]byte, []int) {
-	return file_message_service_v1_message_proto_rawDescGZIP(), []int{14}
+	return file_message_service_v1_message_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetVideoUploadTokenReply) GetHost() string {
@@ -1050,7 +1631,7 @@ var File_message_service_v1_message_proto protoreflect.FileDescriptor
 
 const file_message_service_v1_message_proto_rawDesc = "" +
 	"\n" +
-	" message/service/v1/message.proto\x12\x0eapi.message.v1\x1a\x1cgoogle/api/annotations.proto\"\xcd\x01\n" +
+	" message/service/v1/message.proto\x12\x0eapi.message.v1\x1a\x1cgoogle/api/annotations.proto\"\xd4\x02\n" +
 	"\vMessageInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\x04R\x0econversationId\x12\x1b\n" +
@@ -1058,7 +1639,13 @@ const file_message_service_v1_message_proto_rawDesc = "" +
 	"\x04type\x18\x04 \x01(\x0e2\x1b.api.message.v1.MessageTypeR\x04type\x12\x18\n" +
 	"\acontent\x18\x05 \x01(\tR\acontent\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\x06 \x01(\x03R\tcreatedAt\"\x88\x01\n" +
+	"created_at\x18\x06 \x01(\x03R\tcreatedAt\x125\n" +
+	"\x06status\x18\a \x01(\x0e2\x1d.api.message.v1.MessageStatusR\x06status\x12\x1d\n" +
+	"\n" +
+	"revoked_at\x18\b \x01(\x03R\trevokedAt\x12\x1b\n" +
+	"\tedited_at\x18\t \x01(\x03R\beditedAt\x12\x12\n" +
+	"\x04read\x18\n" +
+	" \x01(\bR\x04read\"\x88\x01\n" +
 	"\x12SendMessageRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x04R\x0econversationId\x12/\n" +
 	"\x04type\x18\x02 \x01(\x0e2\x1b.api.message.v1.MessageTypeR\x04type\x12\x18\n" +
@@ -1092,7 +1679,37 @@ const file_message_service_v1_message_proto_rawDesc = "" +
 	"\x10per_conversation\x18\x02 \x03(\v28.api.message.v1.GetUnreadCountReply.PerConversationEntryR\x0fperConversation\x1aB\n" +
 	"\x14PerConversationEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\x04R\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\".\n" +
+	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"5\n" +
+	"\x14RevokeMessageRequest\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x01 \x01(\x04R\tmessageId\"K\n" +
+	"\x12RevokeMessageReply\x125\n" +
+	"\amessage\x18\x01 \x01(\v2\x1b.api.message.v1.MessageInfoR\amessage\"M\n" +
+	"\x12EditMessageRequest\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x01 \x01(\x04R\tmessageId\x12\x18\n" +
+	"\acontent\x18\x02 \x01(\tR\acontent\"I\n" +
+	"\x10EditMessageReply\x125\n" +
+	"\amessage\x18\x01 \x01(\v2\x1b.api.message.v1.MessageInfoR\amessage\"\xa4\x01\n" +
+	"\x17MarkMessagesReadRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\x04R\x0econversationId\x12'\n" +
+	"\x10up_to_message_id\x18\x02 \x01(\x04R\rupToMessageId\x12&\n" +
+	"\fclear_unread\x18\x03 \x01(\bH\x00R\vclearUnread\x88\x01\x01B\x0f\n" +
+	"\r_clear_unread\"]\n" +
+	"\x15MarkMessagesReadReply\x12!\n" +
+	"\fmarked_count\x18\x01 \x01(\rR\vmarkedCount\x12!\n" +
+	"\funread_count\x18\x02 \x01(\rR\vunreadCount\"?\n" +
+	"\vReadReceipt\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x17\n" +
+	"\aread_at\x18\x02 \x01(\x03R\x06readAt\"`\n" +
+	"\x16GetReadReceiptsRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\x04R\x0econversationId\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x02 \x01(\x04R\tmessageId\"n\n" +
+	"\x14GetReadReceiptsReply\x127\n" +
+	"\breceipts\x18\x01 \x03(\v2\x1b.api.message.v1.ReadReceiptR\breceipts\x12\x1d\n" +
+	"\n" +
+	"read_count\x18\x02 \x01(\rR\treadCount\".\n" +
 	"\x1aGetImageUploadTokenRequest\x12\x10\n" +
 	"\x03ext\x18\x01 \x01(\tR\x03ext\"\xa9\x02\n" +
 	"\x18GetImageUploadTokenReply\x12\x12\n" +
@@ -1124,7 +1741,12 @@ const file_message_service_v1_message_proto_rawDesc = "" +
 	"\x11MESSAGE_TYPE_TEXT\x10\x01\x12\x16\n" +
 	"\x12MESSAGE_TYPE_IMAGE\x10\x02\x12\x16\n" +
 	"\x12MESSAGE_TYPE_EMOJI\x10\x03\x12\x16\n" +
-	"\x12MESSAGE_TYPE_VIDEO\x10\x042\x8c\a\n" +
+	"\x12MESSAGE_TYPE_VIDEO\x10\x04*\x81\x01\n" +
+	"\rMessageStatus\x12\x1e\n" +
+	"\x1aMESSAGE_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15MESSAGE_STATUS_NORMAL\x10\x01\x12\x1a\n" +
+	"\x16MESSAGE_STATUS_REVOKED\x10\x02\x12\x19\n" +
+	"\x15MESSAGE_STATUS_EDITED\x10\x032\x8c\v\n" +
 	"\aMessage\x12q\n" +
 	"\vSendMessage\x12\".api.message.v1.SendMessageRequest\x1a .api.message.v1.SendMessageReply\"\x1c\x82\xd3\xe4\x93\x02\x16:\x01*\"\x11/api/message/send\x12q\n" +
 	"\fListMessages\x12#.api.message.v1.ListMessagesRequest\x1a!.api.message.v1.ListMessagesReply\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/api/message/list\x12\x81\x01\n" +
@@ -1132,7 +1754,11 @@ const file_message_service_v1_message_proto_rawDesc = "" +
 	"\bMarkRead\x12\x1f.api.message.v1.MarkReadRequest\x1a\x1d.api.message.v1.MarkReadReply\"\x1c\x82\xd3\xe4\x93\x02\x16:\x01*\"\x11/api/message/read\x12\x97\x01\n" +
 	"\x13GetImageUploadToken\x12*.api.message.v1.GetImageUploadTokenRequest\x1a(.api.message.v1.GetImageUploadTokenReply\"*\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/api/message/image/upload_token\x12\x97\x01\n" +
 	"\x13GetVideoUploadToken\x12*.api.message.v1.GetVideoUploadTokenRequest\x1a(.api.message.v1.GetVideoUploadTokenReply\"*\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/api/message/video/upload_token\x12y\n" +
-	"\x0eGetUnreadCount\x12%.api.message.v1.GetUnreadCountRequest\x1a#.api.message.v1.GetUnreadCountReply\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/api/message/unreadBE\n" +
+	"\x0eGetUnreadCount\x12%.api.message.v1.GetUnreadCountRequest\x1a#.api.message.v1.GetUnreadCountReply\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/api/message/unread\x12y\n" +
+	"\rRevokeMessage\x12$.api.message.v1.RevokeMessageRequest\x1a\".api.message.v1.RevokeMessageReply\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/api/message/revoke\x12q\n" +
+	"\vEditMessage\x12\".api.message.v1.EditMessageRequest\x1a .api.message.v1.EditMessageReply\"\x1c\x82\xd3\xe4\x93\x02\x16:\x01*\"\x11/api/message/edit\x12\x89\x01\n" +
+	"\x10MarkMessagesRead\x12'.api.message.v1.MarkMessagesReadRequest\x1a%.api.message.v1.MarkMessagesReadReply\"%\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/api/message/read_receipts\x12\x83\x01\n" +
+	"\x0fGetReadReceipts\x12&.api.message.v1.GetReadReceiptsRequest\x1a$.api.message.v1.GetReadReceiptsReply\"\"\x82\xd3\xe4\x93\x02\x1c\x12\x1a/api/message/read_receiptsBE\n" +
 	"\x0eapi.message.v1P\x01Z\"chatroom/api/message/service/v1;v1\xa2\x02\fAPIMessageV1b\x06proto3"
 
 var (
@@ -1147,57 +1773,79 @@ func file_message_service_v1_message_proto_rawDescGZIP() []byte {
 	return file_message_service_v1_message_proto_rawDescData
 }
 
-var file_message_service_v1_message_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_message_service_v1_message_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_message_service_v1_message_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_message_service_v1_message_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_message_service_v1_message_proto_goTypes = []any{
 	(MessageType)(0),                   // 0: api.message.v1.MessageType
-	(*MessageInfo)(nil),                // 1: api.message.v1.MessageInfo
-	(*SendMessageRequest)(nil),         // 2: api.message.v1.SendMessageRequest
-	(*SendMessageReply)(nil),           // 3: api.message.v1.SendMessageReply
-	(*ListMessagesRequest)(nil),        // 4: api.message.v1.ListMessagesRequest
-	(*ListMessagesReply)(nil),          // 5: api.message.v1.ListMessagesReply
-	(*ListMessagesSinceRequest)(nil),   // 6: api.message.v1.ListMessagesSinceRequest
-	(*ListMessagesSinceReply)(nil),     // 7: api.message.v1.ListMessagesSinceReply
-	(*MarkReadRequest)(nil),            // 8: api.message.v1.MarkReadRequest
-	(*MarkReadReply)(nil),              // 9: api.message.v1.MarkReadReply
-	(*GetUnreadCountRequest)(nil),      // 10: api.message.v1.GetUnreadCountRequest
-	(*GetUnreadCountReply)(nil),        // 11: api.message.v1.GetUnreadCountReply
-	(*GetImageUploadTokenRequest)(nil), // 12: api.message.v1.GetImageUploadTokenRequest
-	(*GetImageUploadTokenReply)(nil),   // 13: api.message.v1.GetImageUploadTokenReply
-	(*GetVideoUploadTokenRequest)(nil), // 14: api.message.v1.GetVideoUploadTokenRequest
-	(*GetVideoUploadTokenReply)(nil),   // 15: api.message.v1.GetVideoUploadTokenReply
-	nil,                                // 16: api.message.v1.GetUnreadCountReply.PerConversationEntry
-	nil,                                // 17: api.message.v1.GetImageUploadTokenReply.FieldsEntry
-	nil,                                // 18: api.message.v1.GetVideoUploadTokenReply.FieldsEntry
+	(MessageStatus)(0),                 // 1: api.message.v1.MessageStatus
+	(*MessageInfo)(nil),                // 2: api.message.v1.MessageInfo
+	(*SendMessageRequest)(nil),         // 3: api.message.v1.SendMessageRequest
+	(*SendMessageReply)(nil),           // 4: api.message.v1.SendMessageReply
+	(*ListMessagesRequest)(nil),        // 5: api.message.v1.ListMessagesRequest
+	(*ListMessagesReply)(nil),          // 6: api.message.v1.ListMessagesReply
+	(*ListMessagesSinceRequest)(nil),   // 7: api.message.v1.ListMessagesSinceRequest
+	(*ListMessagesSinceReply)(nil),     // 8: api.message.v1.ListMessagesSinceReply
+	(*MarkReadRequest)(nil),            // 9: api.message.v1.MarkReadRequest
+	(*MarkReadReply)(nil),              // 10: api.message.v1.MarkReadReply
+	(*GetUnreadCountRequest)(nil),      // 11: api.message.v1.GetUnreadCountRequest
+	(*GetUnreadCountReply)(nil),        // 12: api.message.v1.GetUnreadCountReply
+	(*RevokeMessageRequest)(nil),       // 13: api.message.v1.RevokeMessageRequest
+	(*RevokeMessageReply)(nil),         // 14: api.message.v1.RevokeMessageReply
+	(*EditMessageRequest)(nil),         // 15: api.message.v1.EditMessageRequest
+	(*EditMessageReply)(nil),           // 16: api.message.v1.EditMessageReply
+	(*MarkMessagesReadRequest)(nil),    // 17: api.message.v1.MarkMessagesReadRequest
+	(*MarkMessagesReadReply)(nil),      // 18: api.message.v1.MarkMessagesReadReply
+	(*ReadReceipt)(nil),                // 19: api.message.v1.ReadReceipt
+	(*GetReadReceiptsRequest)(nil),     // 20: api.message.v1.GetReadReceiptsRequest
+	(*GetReadReceiptsReply)(nil),       // 21: api.message.v1.GetReadReceiptsReply
+	(*GetImageUploadTokenRequest)(nil), // 22: api.message.v1.GetImageUploadTokenRequest
+	(*GetImageUploadTokenReply)(nil),   // 23: api.message.v1.GetImageUploadTokenReply
+	(*GetVideoUploadTokenRequest)(nil), // 24: api.message.v1.GetVideoUploadTokenRequest
+	(*GetVideoUploadTokenReply)(nil),   // 25: api.message.v1.GetVideoUploadTokenReply
+	nil,                                // 26: api.message.v1.GetUnreadCountReply.PerConversationEntry
+	nil,                                // 27: api.message.v1.GetImageUploadTokenReply.FieldsEntry
+	nil,                                // 28: api.message.v1.GetVideoUploadTokenReply.FieldsEntry
 }
 var file_message_service_v1_message_proto_depIdxs = []int32{
 	0,  // 0: api.message.v1.MessageInfo.type:type_name -> api.message.v1.MessageType
-	0,  // 1: api.message.v1.SendMessageRequest.type:type_name -> api.message.v1.MessageType
-	1,  // 2: api.message.v1.SendMessageReply.message:type_name -> api.message.v1.MessageInfo
-	1,  // 3: api.message.v1.ListMessagesReply.messages:type_name -> api.message.v1.MessageInfo
-	1,  // 4: api.message.v1.ListMessagesSinceReply.messages:type_name -> api.message.v1.MessageInfo
-	16, // 5: api.message.v1.GetUnreadCountReply.per_conversation:type_name -> api.message.v1.GetUnreadCountReply.PerConversationEntry
-	17, // 6: api.message.v1.GetImageUploadTokenReply.fields:type_name -> api.message.v1.GetImageUploadTokenReply.FieldsEntry
-	18, // 7: api.message.v1.GetVideoUploadTokenReply.fields:type_name -> api.message.v1.GetVideoUploadTokenReply.FieldsEntry
-	2,  // 8: api.message.v1.Message.SendMessage:input_type -> api.message.v1.SendMessageRequest
-	4,  // 9: api.message.v1.Message.ListMessages:input_type -> api.message.v1.ListMessagesRequest
-	6,  // 10: api.message.v1.Message.ListMessagesSince:input_type -> api.message.v1.ListMessagesSinceRequest
-	8,  // 11: api.message.v1.Message.MarkRead:input_type -> api.message.v1.MarkReadRequest
-	12, // 12: api.message.v1.Message.GetImageUploadToken:input_type -> api.message.v1.GetImageUploadTokenRequest
-	14, // 13: api.message.v1.Message.GetVideoUploadToken:input_type -> api.message.v1.GetVideoUploadTokenRequest
-	10, // 14: api.message.v1.Message.GetUnreadCount:input_type -> api.message.v1.GetUnreadCountRequest
-	3,  // 15: api.message.v1.Message.SendMessage:output_type -> api.message.v1.SendMessageReply
-	5,  // 16: api.message.v1.Message.ListMessages:output_type -> api.message.v1.ListMessagesReply
-	7,  // 17: api.message.v1.Message.ListMessagesSince:output_type -> api.message.v1.ListMessagesSinceReply
-	9,  // 18: api.message.v1.Message.MarkRead:output_type -> api.message.v1.MarkReadReply
-	13, // 19: api.message.v1.Message.GetImageUploadToken:output_type -> api.message.v1.GetImageUploadTokenReply
-	15, // 20: api.message.v1.Message.GetVideoUploadToken:output_type -> api.message.v1.GetVideoUploadTokenReply
-	11, // 21: api.message.v1.Message.GetUnreadCount:output_type -> api.message.v1.GetUnreadCountReply
-	15, // [15:22] is the sub-list for method output_type
-	8,  // [8:15] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	1,  // 1: api.message.v1.MessageInfo.status:type_name -> api.message.v1.MessageStatus
+	0,  // 2: api.message.v1.SendMessageRequest.type:type_name -> api.message.v1.MessageType
+	2,  // 3: api.message.v1.SendMessageReply.message:type_name -> api.message.v1.MessageInfo
+	2,  // 4: api.message.v1.ListMessagesReply.messages:type_name -> api.message.v1.MessageInfo
+	2,  // 5: api.message.v1.ListMessagesSinceReply.messages:type_name -> api.message.v1.MessageInfo
+	26, // 6: api.message.v1.GetUnreadCountReply.per_conversation:type_name -> api.message.v1.GetUnreadCountReply.PerConversationEntry
+	2,  // 7: api.message.v1.RevokeMessageReply.message:type_name -> api.message.v1.MessageInfo
+	2,  // 8: api.message.v1.EditMessageReply.message:type_name -> api.message.v1.MessageInfo
+	19, // 9: api.message.v1.GetReadReceiptsReply.receipts:type_name -> api.message.v1.ReadReceipt
+	27, // 10: api.message.v1.GetImageUploadTokenReply.fields:type_name -> api.message.v1.GetImageUploadTokenReply.FieldsEntry
+	28, // 11: api.message.v1.GetVideoUploadTokenReply.fields:type_name -> api.message.v1.GetVideoUploadTokenReply.FieldsEntry
+	3,  // 12: api.message.v1.Message.SendMessage:input_type -> api.message.v1.SendMessageRequest
+	5,  // 13: api.message.v1.Message.ListMessages:input_type -> api.message.v1.ListMessagesRequest
+	7,  // 14: api.message.v1.Message.ListMessagesSince:input_type -> api.message.v1.ListMessagesSinceRequest
+	9,  // 15: api.message.v1.Message.MarkRead:input_type -> api.message.v1.MarkReadRequest
+	22, // 16: api.message.v1.Message.GetImageUploadToken:input_type -> api.message.v1.GetImageUploadTokenRequest
+	24, // 17: api.message.v1.Message.GetVideoUploadToken:input_type -> api.message.v1.GetVideoUploadTokenRequest
+	11, // 18: api.message.v1.Message.GetUnreadCount:input_type -> api.message.v1.GetUnreadCountRequest
+	13, // 19: api.message.v1.Message.RevokeMessage:input_type -> api.message.v1.RevokeMessageRequest
+	15, // 20: api.message.v1.Message.EditMessage:input_type -> api.message.v1.EditMessageRequest
+	17, // 21: api.message.v1.Message.MarkMessagesRead:input_type -> api.message.v1.MarkMessagesReadRequest
+	20, // 22: api.message.v1.Message.GetReadReceipts:input_type -> api.message.v1.GetReadReceiptsRequest
+	4,  // 23: api.message.v1.Message.SendMessage:output_type -> api.message.v1.SendMessageReply
+	6,  // 24: api.message.v1.Message.ListMessages:output_type -> api.message.v1.ListMessagesReply
+	8,  // 25: api.message.v1.Message.ListMessagesSince:output_type -> api.message.v1.ListMessagesSinceReply
+	10, // 26: api.message.v1.Message.MarkRead:output_type -> api.message.v1.MarkReadReply
+	23, // 27: api.message.v1.Message.GetImageUploadToken:output_type -> api.message.v1.GetImageUploadTokenReply
+	25, // 28: api.message.v1.Message.GetVideoUploadToken:output_type -> api.message.v1.GetVideoUploadTokenReply
+	12, // 29: api.message.v1.Message.GetUnreadCount:output_type -> api.message.v1.GetUnreadCountReply
+	14, // 30: api.message.v1.Message.RevokeMessage:output_type -> api.message.v1.RevokeMessageReply
+	16, // 31: api.message.v1.Message.EditMessage:output_type -> api.message.v1.EditMessageReply
+	18, // 32: api.message.v1.Message.MarkMessagesRead:output_type -> api.message.v1.MarkMessagesReadReply
+	21, // 33: api.message.v1.Message.GetReadReceipts:output_type -> api.message.v1.GetReadReceiptsReply
+	23, // [23:34] is the sub-list for method output_type
+	12, // [12:23] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_message_service_v1_message_proto_init() }
@@ -1205,13 +1853,14 @@ func file_message_service_v1_message_proto_init() {
 	if File_message_service_v1_message_proto != nil {
 		return
 	}
+	file_message_service_v1_message_proto_msgTypes[15].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_message_service_v1_message_proto_rawDesc), len(file_message_service_v1_message_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   18,
+			NumEnums:      2,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

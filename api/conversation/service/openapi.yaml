@@ -291,6 +291,79 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/api.conversation.v1.TransferOwnerReply'
+    /api/conversation/read_receipts:
+        post:
+            tags:
+                - Conversation
+            description: |-
+                MarkMessagesRead 记录「某成员读到了某条消息」的回执。
+
+                 回执存在 conversation 服务而不是 message 服务 —— 「谁读了」是会话成员关系，
+                 不是消息属性。message 服务通过它把已读回执落库。
+
+                 幂等：重复标记同一条消息不会产生第二条回执（唯一索引仲裁）。
+                 只认内部凭证 —— 调用方是 message 服务，不是终端用户。
+            operationId: Conversation_MarkMessagesRead
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/api.conversation.v1.MarkMessagesReadRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/api.conversation.v1.MarkMessagesReadReply'
+    /api/conversation/read_receipts/ids:
+        post:
+            tags:
+                - Conversation
+            description: |-
+                ListReadMessageIDs 列某成员在某会话里读过的消息 id。
+
+                 给 message 服务组装消息列表的 read 标记用 —— 一次拿回这个成员在这段
+                 会话里读过的全部消息 id，列表渲染时按 id 查表，不用每条消息问一次。
+
+                 只认内部凭证。
+            operationId: Conversation_ListReadMessageIDs
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/api.conversation.v1.ListReadMessageIDsRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/api.conversation.v1.ListReadMessageIDsReply'
+    /api/conversation/read_receipts/list:
+        post:
+            tags:
+                - Conversation
+            description: |-
+                ListReadReceipts 列读了某条消息的成员。
+
+                 只认内部凭证 —— 给 message 服务的 GetReadReceipts 用。
+            operationId: Conversation_ListReadReceipts
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/api.conversation.v1.ListReadReceiptsRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/api.conversation.v1.ListReadReceiptsReply'
     /api/conversation/unread/batch_update:
         post:
             tags:
@@ -723,6 +796,44 @@ components:
                     items:
                         type: string
                     description: 成员头像，顺序与 member_ids 对齐。语义同 member_nicknames。
+        api.conversation.v1.ListReadMessageIDsReply:
+            type: object
+            properties:
+                messageIds:
+                    type: array
+                    items:
+                        type: string
+                    description: 读过的消息 id 列表，升序。
+            description: ListReadMessageIDsReply 已读过的消息 id。
+        api.conversation.v1.ListReadMessageIDsRequest:
+            type: object
+            properties:
+                conversationId:
+                    type: string
+                    description: 会话 ID。
+                userId:
+                    type: string
+                    description: 读的人 uid。
+            description: ListReadMessageIDsRequest 列已读过的消息 id。
+        api.conversation.v1.ListReadReceiptsReply:
+            type: object
+            properties:
+                receipts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/api.conversation.v1.ReadReceipt'
+                    description: 读了这条消息的成员，按读的时间正序。
+            description: ListReadReceiptsReply 已读回执列表。
+        api.conversation.v1.ListReadReceiptsRequest:
+            type: object
+            properties:
+                conversationId:
+                    type: string
+                    description: 会话 ID。
+                messageId:
+                    type: string
+                    description: 消息 ID。
+            description: ListReadReceiptsRequest 列已读回执。
         api.conversation.v1.ListUnreadReply:
             type: object
             properties:
@@ -754,6 +865,37 @@ components:
                     type: string
                     description: 用户 uid。
             description: ListUserConversationsRequest 列某用户参与的所有会话。
+        api.conversation.v1.MarkMessagesReadReply:
+            type: object
+            properties:
+                markedCount:
+                    type: integer
+                    description: 新增了多少条回执。重复标记已读的消息算 0。
+                    format: uint32
+            description: MarkMessagesReadReply 记录已读回执的结果。
+        api.conversation.v1.MarkMessagesReadRequest:
+            type: object
+            properties:
+                conversationId:
+                    type: string
+                    description: 会话 ID。
+                upToMessageId:
+                    type: string
+                    description: 读到哪条为止（含）。
+                userId:
+                    type: string
+                    description: 读的人 uid。
+            description: MarkMessagesReadRequest 记录已读回执。
+        api.conversation.v1.ReadReceipt:
+            type: object
+            properties:
+                userId:
+                    type: string
+                    description: 读的人 uid。
+                readAt:
+                    type: string
+                    description: 读的时间（Unix 秒）。
+            description: ReadReceipt 一条已读回执。
         api.conversation.v1.RemoveMemberReply:
             type: object
             properties:

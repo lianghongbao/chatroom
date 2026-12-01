@@ -193,6 +193,43 @@ service Conversation {
             body: "*"
         };
     }
+
+    // MarkMessagesRead 记录「某成员读到了某条消息」的回执。
+    //
+    // 回执存在 conversation 服务而不是 message 服务 —— 「谁读了」是会话成员关系，
+    // 不是消息属性。message 服务通过它把已读回执落库。
+    //
+    // 幂等：重复标记同一条消息不会产生第二条回执（唯一索引仲裁）。
+    // 只认内部凭证 —— 调用方是 message 服务，不是终端用户。
+    rpc MarkMessagesRead (MarkMessagesReadRequest) returns (MarkMessagesReadReply) {
+        option (google.api.http) = {
+            post: "/api/conversation/read_receipts"
+            body: "*"
+        };
+    }
+
+    // ListReadReceipts 列读了某条消息的成员。
+    //
+    // 只认内部凭证 —— 给 message 服务的 GetReadReceipts 用。
+    rpc ListReadReceipts (ListReadReceiptsRequest) returns (ListReadReceiptsReply) {
+        option (google.api.http) = {
+            post: "/api/conversation/read_receipts/list"
+            body: "*"
+        };
+    }
+
+    // ListReadMessageIDs 列某成员在某会话里读过的消息 id。
+    //
+    // 给 message 服务组装消息列表的 read 标记用 —— 一次拿回这个成员在这段
+    // 会话里读过的全部消息 id，列表渲染时按 id 查表，不用每条消息问一次。
+    //
+    // 只认内部凭证。
+    rpc ListReadMessageIDs (ListReadMessageIDsRequest) returns (ListReadMessageIDsReply) {
+        option (google.api.http) = {
+            post: "/api/conversation/read_receipts/ids"
+            body: "*"
+        };
+    }
 }
 
 // ConversationType 会话类型。
@@ -532,4 +569,56 @@ message ListUserConversationsRequest {
 message ListUserConversationsReply {
     // 会话 id 列表，升序。
     repeated uint64 conversation_ids = 1;
+}
+
+// MarkMessagesReadRequest 记录已读回执。
+message MarkMessagesReadRequest {
+    // 会话 ID。
+    uint64 conversation_id = 1;
+    // 读到哪条为止（含）。
+    uint64 up_to_message_id = 2;
+    // 读的人 uid。
+    string user_id = 3;
+}
+
+// MarkMessagesReadReply 记录已读回执的结果。
+message MarkMessagesReadReply {
+    // 新增了多少条回执。重复标记已读的消息算 0。
+    uint32 marked_count = 1;
+}
+
+// ReadReceipt 一条已读回执。
+message ReadReceipt {
+    // 读的人 uid。
+    string user_id = 1;
+    // 读的时间（Unix 秒）。
+    int64 read_at = 2;
+}
+
+// ListReadReceiptsRequest 列已读回执。
+message ListReadReceiptsRequest {
+    // 会话 ID。
+    uint64 conversation_id = 1;
+    // 消息 ID。
+    uint64 message_id = 2;
+}
+
+// ListReadReceiptsReply 已读回执列表。
+message ListReadReceiptsReply {
+    // 读了这条消息的成员，按读的时间正序。
+    repeated ReadReceipt receipts = 1;
+}
+
+// ListReadMessageIDsRequest 列已读过的消息 id。
+message ListReadMessageIDsRequest {
+    // 会话 ID。
+    uint64 conversation_id = 1;
+    // 读的人 uid。
+    string user_id = 2;
+}
+
+// ListReadMessageIDsReply 已读过的消息 id。
+message ListReadMessageIDsReply {
+    // 读过的消息 id 列表，升序。
+    repeated uint64 message_ids = 1;
 }

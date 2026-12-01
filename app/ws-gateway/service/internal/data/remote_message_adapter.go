@@ -71,6 +71,9 @@ func (l *Lister) ListSince(ctx context.Context, token string, conversationID, si
 			Type:           uint8(info.GetType()),
 			Content:        info.GetContent(),
 			CreatedAt:      info.GetCreatedAt(),
+			Status:         uint8(info.GetStatus()),
+			RevokedAt:      info.GetRevokedAt(),
+			EditedAt:       info.GetEditedAt(),
 		})
 	}
 	return out, last, hasMore, nil

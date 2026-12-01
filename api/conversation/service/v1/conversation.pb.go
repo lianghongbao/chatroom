@@ -2329,6 +2329,373 @@ func (x *ListUserConversationsReply) GetConversationIds() []uint64 {
 	return nil
 }
 
+// MarkMessagesReadRequest 记录已读回执。
+type MarkMessagesReadRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 会话 ID。
+	ConversationId uint64 `protobuf:"varint,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	// 读到哪条为止（含）。
+	UpToMessageId uint64 `protobuf:"varint,2,opt,name=up_to_message_id,json=upToMessageId,proto3" json:"up_to_message_id,omitempty"`
+	// 读的人 uid。
+	UserId        string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MarkMessagesReadRequest) Reset() {
+	*x = MarkMessagesReadRequest{}
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarkMessagesReadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarkMessagesReadRequest) ProtoMessage() {}
+
+func (x *MarkMessagesReadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarkMessagesReadRequest.ProtoReflect.Descriptor instead.
+func (*MarkMessagesReadRequest) Descriptor() ([]byte, []int) {
+	return file_conversation_service_v1_conversation_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *MarkMessagesReadRequest) GetConversationId() uint64 {
+	if x != nil {
+		return x.ConversationId
+	}
+	return 0
+}
+
+func (x *MarkMessagesReadRequest) GetUpToMessageId() uint64 {
+	if x != nil {
+		return x.UpToMessageId
+	}
+	return 0
+}
+
+func (x *MarkMessagesReadRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+// MarkMessagesReadReply 记录已读回执的结果。
+type MarkMessagesReadReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 新增了多少条回执。重复标记已读的消息算 0。
+	MarkedCount   uint32 `protobuf:"varint,1,opt,name=marked_count,json=markedCount,proto3" json:"marked_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MarkMessagesReadReply) Reset() {
+	*x = MarkMessagesReadReply{}
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarkMessagesReadReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarkMessagesReadReply) ProtoMessage() {}
+
+func (x *MarkMessagesReadReply) ProtoReflect() protoreflect.Message {
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarkMessagesReadReply.ProtoReflect.Descriptor instead.
+func (*MarkMessagesReadReply) Descriptor() ([]byte, []int) {
+	return file_conversation_service_v1_conversation_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *MarkMessagesReadReply) GetMarkedCount() uint32 {
+	if x != nil {
+		return x.MarkedCount
+	}
+	return 0
+}
+
+// ReadReceipt 一条已读回执。
+type ReadReceipt struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 读的人 uid。
+	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// 读的时间（Unix 秒）。
+	ReadAt        int64 `protobuf:"varint,2,opt,name=read_at,json=readAt,proto3" json:"read_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadReceipt) Reset() {
+	*x = ReadReceipt{}
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadReceipt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadReceipt) ProtoMessage() {}
+
+func (x *ReadReceipt) ProtoReflect() protoreflect.Message {
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadReceipt.ProtoReflect.Descriptor instead.
+func (*ReadReceipt) Descriptor() ([]byte, []int) {
+	return file_conversation_service_v1_conversation_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ReadReceipt) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *ReadReceipt) GetReadAt() int64 {
+	if x != nil {
+		return x.ReadAt
+	}
+	return 0
+}
+
+// ListReadReceiptsRequest 列已读回执。
+type ListReadReceiptsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 会话 ID。
+	ConversationId uint64 `protobuf:"varint,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	// 消息 ID。
+	MessageId     uint64 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReadReceiptsRequest) Reset() {
+	*x = ListReadReceiptsRequest{}
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReadReceiptsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReadReceiptsRequest) ProtoMessage() {}
+
+func (x *ListReadReceiptsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReadReceiptsRequest.ProtoReflect.Descriptor instead.
+func (*ListReadReceiptsRequest) Descriptor() ([]byte, []int) {
+	return file_conversation_service_v1_conversation_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *ListReadReceiptsRequest) GetConversationId() uint64 {
+	if x != nil {
+		return x.ConversationId
+	}
+	return 0
+}
+
+func (x *ListReadReceiptsRequest) GetMessageId() uint64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
+}
+
+// ListReadReceiptsReply 已读回执列表。
+type ListReadReceiptsReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 读了这条消息的成员，按读的时间正序。
+	Receipts      []*ReadReceipt `protobuf:"bytes,1,rep,name=receipts,proto3" json:"receipts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReadReceiptsReply) Reset() {
+	*x = ListReadReceiptsReply{}
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReadReceiptsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReadReceiptsReply) ProtoMessage() {}
+
+func (x *ListReadReceiptsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReadReceiptsReply.ProtoReflect.Descriptor instead.
+func (*ListReadReceiptsReply) Descriptor() ([]byte, []int) {
+	return file_conversation_service_v1_conversation_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *ListReadReceiptsReply) GetReceipts() []*ReadReceipt {
+	if x != nil {
+		return x.Receipts
+	}
+	return nil
+}
+
+// ListReadMessageIDsRequest 列已读过的消息 id。
+type ListReadMessageIDsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 会话 ID。
+	ConversationId uint64 `protobuf:"varint,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	// 读的人 uid。
+	UserId        string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReadMessageIDsRequest) Reset() {
+	*x = ListReadMessageIDsRequest{}
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReadMessageIDsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReadMessageIDsRequest) ProtoMessage() {}
+
+func (x *ListReadMessageIDsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReadMessageIDsRequest.ProtoReflect.Descriptor instead.
+func (*ListReadMessageIDsRequest) Descriptor() ([]byte, []int) {
+	return file_conversation_service_v1_conversation_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *ListReadMessageIDsRequest) GetConversationId() uint64 {
+	if x != nil {
+		return x.ConversationId
+	}
+	return 0
+}
+
+func (x *ListReadMessageIDsRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+// ListReadMessageIDsReply 已读过的消息 id。
+type ListReadMessageIDsReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 读过的消息 id 列表，升序。
+	MessageIds    []uint64 `protobuf:"varint,1,rep,packed,name=message_ids,json=messageIds,proto3" json:"message_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListReadMessageIDsReply) Reset() {
+	*x = ListReadMessageIDsReply{}
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListReadMessageIDsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListReadMessageIDsReply) ProtoMessage() {}
+
+func (x *ListReadMessageIDsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_conversation_service_v1_conversation_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListReadMessageIDsReply.ProtoReflect.Descriptor instead.
+func (*ListReadMessageIDsReply) Descriptor() ([]byte, []int) {
+	return file_conversation_service_v1_conversation_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *ListReadMessageIDsReply) GetMessageIds() []uint64 {
+	if x != nil {
+		return x.MessageIds
+	}
+	return nil
+}
+
 var File_conversation_service_v1_conversation_proto protoreflect.FileDescriptor
 
 const file_conversation_service_v1_conversation_proto_rawDesc = "" +
@@ -2475,11 +2842,32 @@ const file_conversation_service_v1_conversation_proto_rawDesc = "" +
 	"\x1cListUserConversationsRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"G\n" +
 	"\x1aListUserConversationsReply\x12)\n" +
-	"\x10conversation_ids\x18\x01 \x03(\x04R\x0fconversationIds*p\n" +
+	"\x10conversation_ids\x18\x01 \x03(\x04R\x0fconversationIds\"\x84\x01\n" +
+	"\x17MarkMessagesReadRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\x04R\x0econversationId\x12'\n" +
+	"\x10up_to_message_id\x18\x02 \x01(\x04R\rupToMessageId\x12\x17\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\":\n" +
+	"\x15MarkMessagesReadReply\x12!\n" +
+	"\fmarked_count\x18\x01 \x01(\rR\vmarkedCount\"?\n" +
+	"\vReadReceipt\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x17\n" +
+	"\aread_at\x18\x02 \x01(\x03R\x06readAt\"a\n" +
+	"\x17ListReadReceiptsRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\x04R\x0econversationId\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x02 \x01(\x04R\tmessageId\"U\n" +
+	"\x15ListReadReceiptsReply\x12<\n" +
+	"\breceipts\x18\x01 \x03(\v2 .api.conversation.v1.ReadReceiptR\breceipts\"]\n" +
+	"\x19ListReadMessageIDsRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\x04R\x0econversationId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\":\n" +
+	"\x17ListReadMessageIDsReply\x12\x1f\n" +
+	"\vmessage_ids\x18\x01 \x03(\x04R\n" +
+	"messageIds*p\n" +
 	"\x10ConversationType\x12!\n" +
 	"\x1dCONVERSATION_TYPE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CONVERSATION_TYPE_SINGLE\x10\x01\x12\x1b\n" +
-	"\x17CONVERSATION_TYPE_GROUP\x10\x022\xdf\x17\n" +
+	"\x17CONVERSATION_TYPE_GROUP\x10\x022\xbf\x1b\n" +
 	"\fConversation\x12\x97\x01\n" +
 	"\x12CreateConversation\x12..api.conversation.v1.CreateConversationRequest\x1a,.api.conversation.v1.CreateConversationReply\"#\x82\xd3\xe4\x93\x02\x1d:\x01*\"\x18/api/conversation/create\x12\x8f\x01\n" +
 	"\x11ListConversations\x12-.api.conversation.v1.ListConversationsRequest\x1a+.api.conversation.v1.ListConversationsReply\"\x1e\x82\xd3\xe4\x93\x02\x18\x12\x16/api/conversation/list\x12\x88\x01\n" +
@@ -2502,7 +2890,10 @@ const file_conversation_service_v1_conversation_proto_rawDesc = "" +
 	"\n" +
 	"ListUnread\x12&.api.conversation.v1.ListUnreadRequest\x1a$.api.conversation.v1.ListUnreadReply\"(\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/api/conversation/unread/list\x12\xab\x01\n" +
 	"\x17ListConversationMembers\x123.api.conversation.v1.ListConversationMembersRequest\x1a1.api.conversation.v1.ListConversationMembersReply\"(\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/api/conversation/members/all\x12\xac\x01\n" +
-	"\x15ListUserConversations\x121.api.conversation.v1.ListUserConversationsRequest\x1a/.api.conversation.v1.ListUserConversationsReply\"/\x82\xd3\xe4\x93\x02):\x01*\"$/api/conversation/user_conversationsBT\n" +
+	"\x15ListUserConversations\x121.api.conversation.v1.ListUserConversationsRequest\x1a/.api.conversation.v1.ListUserConversationsReply\"/\x82\xd3\xe4\x93\x02):\x01*\"$/api/conversation/user_conversations\x12\x98\x01\n" +
+	"\x10MarkMessagesRead\x12,.api.conversation.v1.MarkMessagesReadRequest\x1a*.api.conversation.v1.MarkMessagesReadReply\"*\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/api/conversation/read_receipts\x12\x9d\x01\n" +
+	"\x10ListReadReceipts\x12,.api.conversation.v1.ListReadReceiptsRequest\x1a*.api.conversation.v1.ListReadReceiptsReply\"/\x82\xd3\xe4\x93\x02):\x01*\"$/api/conversation/read_receipts/list\x12\xa2\x01\n" +
+	"\x12ListReadMessageIDs\x12..api.conversation.v1.ListReadMessageIDsRequest\x1a,.api.conversation.v1.ListReadMessageIDsReply\".\x82\xd3\xe4\x93\x02(:\x01*\"#/api/conversation/read_receipts/idsBT\n" +
 	"\x13api.conversation.v1P\x01Z'chatroom/api/conversation/service/v1;v1\xa2\x02\x11APIConversationV1b\x06proto3"
 
 var (
@@ -2518,7 +2909,7 @@ func file_conversation_service_v1_conversation_proto_rawDescGZIP() []byte {
 }
 
 var file_conversation_service_v1_conversation_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_conversation_service_v1_conversation_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
+var file_conversation_service_v1_conversation_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
 var file_conversation_service_v1_conversation_proto_goTypes = []any{
 	(ConversationType)(0),                    // 0: api.conversation.v1.ConversationType
 	(*ConversationInfo)(nil),                 // 1: api.conversation.v1.ConversationInfo
@@ -2562,8 +2953,15 @@ var file_conversation_service_v1_conversation_proto_goTypes = []any{
 	(*ListConversationMembersReply)(nil),     // 39: api.conversation.v1.ListConversationMembersReply
 	(*ListUserConversationsRequest)(nil),     // 40: api.conversation.v1.ListUserConversationsRequest
 	(*ListUserConversationsReply)(nil),       // 41: api.conversation.v1.ListUserConversationsReply
-	nil,                                      // 42: api.conversation.v1.GetGroupAvatarUploadTokenReply.FieldsEntry
-	nil,                                      // 43: api.conversation.v1.ListUnreadReply.PerConversationEntry
+	(*MarkMessagesReadRequest)(nil),          // 42: api.conversation.v1.MarkMessagesReadRequest
+	(*MarkMessagesReadReply)(nil),            // 43: api.conversation.v1.MarkMessagesReadReply
+	(*ReadReceipt)(nil),                      // 44: api.conversation.v1.ReadReceipt
+	(*ListReadReceiptsRequest)(nil),          // 45: api.conversation.v1.ListReadReceiptsRequest
+	(*ListReadReceiptsReply)(nil),            // 46: api.conversation.v1.ListReadReceiptsReply
+	(*ListReadMessageIDsRequest)(nil),        // 47: api.conversation.v1.ListReadMessageIDsRequest
+	(*ListReadMessageIDsReply)(nil),          // 48: api.conversation.v1.ListReadMessageIDsReply
+	nil,                                      // 49: api.conversation.v1.GetGroupAvatarUploadTokenReply.FieldsEntry
+	nil,                                      // 50: api.conversation.v1.ListUnreadReply.PerConversationEntry
 }
 var file_conversation_service_v1_conversation_proto_depIdxs = []int32{
 	0,  // 0: api.conversation.v1.ConversationInfo.type:type_name -> api.conversation.v1.ConversationType
@@ -2572,54 +2970,61 @@ var file_conversation_service_v1_conversation_proto_depIdxs = []int32{
 	1,  // 3: api.conversation.v1.ListConversationsReply.conversations:type_name -> api.conversation.v1.ConversationInfo
 	1,  // 4: api.conversation.v1.GetConversationReply.conversation:type_name -> api.conversation.v1.ConversationInfo
 	1,  // 5: api.conversation.v1.UpdateConversationReply.conversation:type_name -> api.conversation.v1.ConversationInfo
-	42, // 6: api.conversation.v1.GetGroupAvatarUploadTokenReply.fields:type_name -> api.conversation.v1.GetGroupAvatarUploadTokenReply.FieldsEntry
+	49, // 6: api.conversation.v1.GetGroupAvatarUploadTokenReply.fields:type_name -> api.conversation.v1.GetGroupAvatarUploadTokenReply.FieldsEntry
 	1,  // 7: api.conversation.v1.TransferOwnerReply.conversation:type_name -> api.conversation.v1.ConversationInfo
-	43, // 8: api.conversation.v1.ListUnreadReply.per_conversation:type_name -> api.conversation.v1.ListUnreadReply.PerConversationEntry
-	2,  // 9: api.conversation.v1.Conversation.CreateConversation:input_type -> api.conversation.v1.CreateConversationRequest
-	4,  // 10: api.conversation.v1.Conversation.ListConversations:input_type -> api.conversation.v1.ListConversationsRequest
-	6,  // 11: api.conversation.v1.Conversation.GetConversation:input_type -> api.conversation.v1.GetConversationRequest
-	8,  // 12: api.conversation.v1.Conversation.AddMembers:input_type -> api.conversation.v1.AddMembersRequest
-	10, // 13: api.conversation.v1.Conversation.RemoveMember:input_type -> api.conversation.v1.RemoveMemberRequest
-	12, // 14: api.conversation.v1.Conversation.LeaveConversation:input_type -> api.conversation.v1.LeaveConversationRequest
-	14, // 15: api.conversation.v1.Conversation.UpdateConversation:input_type -> api.conversation.v1.UpdateConversationRequest
-	16, // 16: api.conversation.v1.Conversation.GetGroupAvatarUploadToken:input_type -> api.conversation.v1.GetGroupAvatarUploadTokenRequest
-	18, // 17: api.conversation.v1.Conversation.TransferOwner:input_type -> api.conversation.v1.TransferOwnerRequest
-	20, // 18: api.conversation.v1.Conversation.DissolveConversation:input_type -> api.conversation.v1.DissolveConversationRequest
-	22, // 19: api.conversation.v1.Conversation.ListMembers:input_type -> api.conversation.v1.ListMembersRequest
-	24, // 20: api.conversation.v1.Conversation.GetMemberProfile:input_type -> api.conversation.v1.GetMemberProfileRequest
-	26, // 21: api.conversation.v1.Conversation.CheckMembership:input_type -> api.conversation.v1.CheckMembershipRequest
-	28, // 22: api.conversation.v1.Conversation.UpdateUnread:input_type -> api.conversation.v1.UpdateUnreadRequest
-	29, // 23: api.conversation.v1.Conversation.UpdateUnreadBatch:input_type -> api.conversation.v1.UpdateUnreadBatchRequest
-	32, // 24: api.conversation.v1.Conversation.GetUnread:input_type -> api.conversation.v1.GetUnreadRequest
-	34, // 25: api.conversation.v1.Conversation.ClearUnread:input_type -> api.conversation.v1.ClearUnreadRequest
-	36, // 26: api.conversation.v1.Conversation.ListUnread:input_type -> api.conversation.v1.ListUnreadRequest
-	38, // 27: api.conversation.v1.Conversation.ListConversationMembers:input_type -> api.conversation.v1.ListConversationMembersRequest
-	40, // 28: api.conversation.v1.Conversation.ListUserConversations:input_type -> api.conversation.v1.ListUserConversationsRequest
-	3,  // 29: api.conversation.v1.Conversation.CreateConversation:output_type -> api.conversation.v1.CreateConversationReply
-	5,  // 30: api.conversation.v1.Conversation.ListConversations:output_type -> api.conversation.v1.ListConversationsReply
-	7,  // 31: api.conversation.v1.Conversation.GetConversation:output_type -> api.conversation.v1.GetConversationReply
-	9,  // 32: api.conversation.v1.Conversation.AddMembers:output_type -> api.conversation.v1.AddMembersReply
-	11, // 33: api.conversation.v1.Conversation.RemoveMember:output_type -> api.conversation.v1.RemoveMemberReply
-	13, // 34: api.conversation.v1.Conversation.LeaveConversation:output_type -> api.conversation.v1.LeaveConversationReply
-	15, // 35: api.conversation.v1.Conversation.UpdateConversation:output_type -> api.conversation.v1.UpdateConversationReply
-	17, // 36: api.conversation.v1.Conversation.GetGroupAvatarUploadToken:output_type -> api.conversation.v1.GetGroupAvatarUploadTokenReply
-	19, // 37: api.conversation.v1.Conversation.TransferOwner:output_type -> api.conversation.v1.TransferOwnerReply
-	21, // 38: api.conversation.v1.Conversation.DissolveConversation:output_type -> api.conversation.v1.DissolveConversationReply
-	23, // 39: api.conversation.v1.Conversation.ListMembers:output_type -> api.conversation.v1.ListMembersReply
-	25, // 40: api.conversation.v1.Conversation.GetMemberProfile:output_type -> api.conversation.v1.GetMemberProfileReply
-	27, // 41: api.conversation.v1.Conversation.CheckMembership:output_type -> api.conversation.v1.CheckMembershipReply
-	31, // 42: api.conversation.v1.Conversation.UpdateUnread:output_type -> api.conversation.v1.UpdateUnreadReply
-	30, // 43: api.conversation.v1.Conversation.UpdateUnreadBatch:output_type -> api.conversation.v1.UpdateUnreadBatchReply
-	33, // 44: api.conversation.v1.Conversation.GetUnread:output_type -> api.conversation.v1.GetUnreadReply
-	35, // 45: api.conversation.v1.Conversation.ClearUnread:output_type -> api.conversation.v1.ClearUnreadReply
-	37, // 46: api.conversation.v1.Conversation.ListUnread:output_type -> api.conversation.v1.ListUnreadReply
-	39, // 47: api.conversation.v1.Conversation.ListConversationMembers:output_type -> api.conversation.v1.ListConversationMembersReply
-	41, // 48: api.conversation.v1.Conversation.ListUserConversations:output_type -> api.conversation.v1.ListUserConversationsReply
-	29, // [29:49] is the sub-list for method output_type
-	9,  // [9:29] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	50, // 8: api.conversation.v1.ListUnreadReply.per_conversation:type_name -> api.conversation.v1.ListUnreadReply.PerConversationEntry
+	44, // 9: api.conversation.v1.ListReadReceiptsReply.receipts:type_name -> api.conversation.v1.ReadReceipt
+	2,  // 10: api.conversation.v1.Conversation.CreateConversation:input_type -> api.conversation.v1.CreateConversationRequest
+	4,  // 11: api.conversation.v1.Conversation.ListConversations:input_type -> api.conversation.v1.ListConversationsRequest
+	6,  // 12: api.conversation.v1.Conversation.GetConversation:input_type -> api.conversation.v1.GetConversationRequest
+	8,  // 13: api.conversation.v1.Conversation.AddMembers:input_type -> api.conversation.v1.AddMembersRequest
+	10, // 14: api.conversation.v1.Conversation.RemoveMember:input_type -> api.conversation.v1.RemoveMemberRequest
+	12, // 15: api.conversation.v1.Conversation.LeaveConversation:input_type -> api.conversation.v1.LeaveConversationRequest
+	14, // 16: api.conversation.v1.Conversation.UpdateConversation:input_type -> api.conversation.v1.UpdateConversationRequest
+	16, // 17: api.conversation.v1.Conversation.GetGroupAvatarUploadToken:input_type -> api.conversation.v1.GetGroupAvatarUploadTokenRequest
+	18, // 18: api.conversation.v1.Conversation.TransferOwner:input_type -> api.conversation.v1.TransferOwnerRequest
+	20, // 19: api.conversation.v1.Conversation.DissolveConversation:input_type -> api.conversation.v1.DissolveConversationRequest
+	22, // 20: api.conversation.v1.Conversation.ListMembers:input_type -> api.conversation.v1.ListMembersRequest
+	24, // 21: api.conversation.v1.Conversation.GetMemberProfile:input_type -> api.conversation.v1.GetMemberProfileRequest
+	26, // 22: api.conversation.v1.Conversation.CheckMembership:input_type -> api.conversation.v1.CheckMembershipRequest
+	28, // 23: api.conversation.v1.Conversation.UpdateUnread:input_type -> api.conversation.v1.UpdateUnreadRequest
+	29, // 24: api.conversation.v1.Conversation.UpdateUnreadBatch:input_type -> api.conversation.v1.UpdateUnreadBatchRequest
+	32, // 25: api.conversation.v1.Conversation.GetUnread:input_type -> api.conversation.v1.GetUnreadRequest
+	34, // 26: api.conversation.v1.Conversation.ClearUnread:input_type -> api.conversation.v1.ClearUnreadRequest
+	36, // 27: api.conversation.v1.Conversation.ListUnread:input_type -> api.conversation.v1.ListUnreadRequest
+	38, // 28: api.conversation.v1.Conversation.ListConversationMembers:input_type -> api.conversation.v1.ListConversationMembersRequest
+	40, // 29: api.conversation.v1.Conversation.ListUserConversations:input_type -> api.conversation.v1.ListUserConversationsRequest
+	42, // 30: api.conversation.v1.Conversation.MarkMessagesRead:input_type -> api.conversation.v1.MarkMessagesReadRequest
+	45, // 31: api.conversation.v1.Conversation.ListReadReceipts:input_type -> api.conversation.v1.ListReadReceiptsRequest
+	47, // 32: api.conversation.v1.Conversation.ListReadMessageIDs:input_type -> api.conversation.v1.ListReadMessageIDsRequest
+	3,  // 33: api.conversation.v1.Conversation.CreateConversation:output_type -> api.conversation.v1.CreateConversationReply
+	5,  // 34: api.conversation.v1.Conversation.ListConversations:output_type -> api.conversation.v1.ListConversationsReply
+	7,  // 35: api.conversation.v1.Conversation.GetConversation:output_type -> api.conversation.v1.GetConversationReply
+	9,  // 36: api.conversation.v1.Conversation.AddMembers:output_type -> api.conversation.v1.AddMembersReply
+	11, // 37: api.conversation.v1.Conversation.RemoveMember:output_type -> api.conversation.v1.RemoveMemberReply
+	13, // 38: api.conversation.v1.Conversation.LeaveConversation:output_type -> api.conversation.v1.LeaveConversationReply
+	15, // 39: api.conversation.v1.Conversation.UpdateConversation:output_type -> api.conversation.v1.UpdateConversationReply
+	17, // 40: api.conversation.v1.Conversation.GetGroupAvatarUploadToken:output_type -> api.conversation.v1.GetGroupAvatarUploadTokenReply
+	19, // 41: api.conversation.v1.Conversation.TransferOwner:output_type -> api.conversation.v1.TransferOwnerReply
+	21, // 42: api.conversation.v1.Conversation.DissolveConversation:output_type -> api.conversation.v1.DissolveConversationReply
+	23, // 43: api.conversation.v1.Conversation.ListMembers:output_type -> api.conversation.v1.ListMembersReply
+	25, // 44: api.conversation.v1.Conversation.GetMemberProfile:output_type -> api.conversation.v1.GetMemberProfileReply
+	27, // 45: api.conversation.v1.Conversation.CheckMembership:output_type -> api.conversation.v1.CheckMembershipReply
+	31, // 46: api.conversation.v1.Conversation.UpdateUnread:output_type -> api.conversation.v1.UpdateUnreadReply
+	30, // 47: api.conversation.v1.Conversation.UpdateUnreadBatch:output_type -> api.conversation.v1.UpdateUnreadBatchReply
+	33, // 48: api.conversation.v1.Conversation.GetUnread:output_type -> api.conversation.v1.GetUnreadReply
+	35, // 49: api.conversation.v1.Conversation.ClearUnread:output_type -> api.conversation.v1.ClearUnreadReply
+	37, // 50: api.conversation.v1.Conversation.ListUnread:output_type -> api.conversation.v1.ListUnreadReply
+	39, // 51: api.conversation.v1.Conversation.ListConversationMembers:output_type -> api.conversation.v1.ListConversationMembersReply
+	41, // 52: api.conversation.v1.Conversation.ListUserConversations:output_type -> api.conversation.v1.ListUserConversationsReply
+	43, // 53: api.conversation.v1.Conversation.MarkMessagesRead:output_type -> api.conversation.v1.MarkMessagesReadReply
+	46, // 54: api.conversation.v1.Conversation.ListReadReceipts:output_type -> api.conversation.v1.ListReadReceiptsReply
+	48, // 55: api.conversation.v1.Conversation.ListReadMessageIDs:output_type -> api.conversation.v1.ListReadMessageIDsReply
+	33, // [33:56] is the sub-list for method output_type
+	10, // [10:33] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_conversation_service_v1_conversation_proto_init() }
@@ -2633,7 +3038,7 @@ func file_conversation_service_v1_conversation_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conversation_service_v1_conversation_proto_rawDesc), len(file_conversation_service_v1_conversation_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   43,
+			NumMessages:   50,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 )
@@ -85,6 +86,48 @@ func (r *fakeMessageRepo) ListSince(_ context.Context, conversationID, sinceID u
 		last = m.ID
 	}
 	return out, last, hasMore, nil
+}
+
+// GetByID 按 id 查消息，找不到返 (nil, nil) —— 不是错误。
+func (r *fakeMessageRepo) GetByID(_ context.Context, messageID uint64) (*Message, error) {
+	for _, msgs := range r.messages {
+		for _, m := range msgs {
+			if m.ID == messageID {
+				return m, nil
+			}
+		}
+	}
+	return nil, nil
+}
+
+// Revoke 清空 content，状态改 REVOKED，写撤回时间。
+func (r *fakeMessageRepo) Revoke(_ context.Context, messageID uint64, at time.Time) (*Message, error) {
+	m, err := r.GetByID(context.Background(), messageID)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		return nil, ErrMessageNotFound
+	}
+	m.Status = MessageStatusRevoked
+	m.Content = ""
+	m.RevokedAt = &at
+	return m, nil
+}
+
+// Edit 改 content，状态改 EDITED，写编辑时间。
+func (r *fakeMessageRepo) Edit(_ context.Context, messageID uint64, content string, at time.Time) (*Message, error) {
+	m, err := r.GetByID(context.Background(), messageID)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		return nil, ErrMessageNotFound
+	}
+	m.Status = MessageStatusEdited
+	m.Content = content
+	m.EditedAt = &at
+	return m, nil
 }
 
 // fakeMembershipChecker 是 biz.ConversationMembershipChecker 的内存替身。

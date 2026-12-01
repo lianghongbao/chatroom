@@ -34,6 +34,22 @@ type fakeMessageRepo struct {
 	sinceMore bool
 	sinceErr  error
 
+	// getRet / getErr 是 GetByID 的返回值。
+	getRet *biz.Message
+	getErr error
+
+	// revokeRet / revokeErr 是 Revoke 的返回值。
+	revokeRet *biz.Message
+	revokeErr error
+	// revokeCalls 撤回次数。
+	revokeCalls int
+
+	// editRet / editErr 是 Edit 的返回值。
+	editRet *biz.Message
+	editErr error
+	// editCalls 编辑次数。
+	editCalls int
+
 	// 记录收到的调用参数。
 	createCalls struct {
 		conversationID uint64
@@ -81,6 +97,32 @@ func (f *fakeMessageRepo) ListSince(_ context.Context, conversationID, sinceID u
 	f.sinceCalls.sinceID = sinceID
 	f.sinceCalls.limit = limit
 	return f.sinceRet, f.sinceLast, f.sinceMore, f.sinceErr
+}
+
+// GetByID 按 id 查消息，找不到返 (nil, nil) —— 不是错误。
+func (f *fakeMessageRepo) GetByID(_ context.Context, messageID uint64) (*biz.Message, error) {
+	if f.getErr != nil {
+		return nil, f.getErr
+	}
+	return f.getRet, nil
+}
+
+// Revoke 清空 content，状态改 REVOKED，写撤回时间。
+func (f *fakeMessageRepo) Revoke(_ context.Context, messageID uint64, at time.Time) (*biz.Message, error) {
+	f.revokeCalls++
+	if f.revokeErr != nil {
+		return nil, f.revokeErr
+	}
+	return f.revokeRet, nil
+}
+
+// Edit 改 content，状态改 EDITED，写编辑时间。
+func (f *fakeMessageRepo) Edit(_ context.Context, messageID uint64, content string, at time.Time) (*biz.Message, error) {
+	f.editCalls++
+	if f.editErr != nil {
+		return nil, f.editErr
+	}
+	return f.editRet, nil
 }
 
 // fakeMembership 是 biz.ConversationMembershipChecker 的替身。
@@ -171,7 +213,7 @@ func newService(repo *fakeMessageRepo) *MessageService {
 // newServiceWith 同 newService，但自带各协作者替身。t 是测试用例。
 func newServiceWith(repo *fakeMessageRepo, membership biz.ConversationMembershipChecker, publisher biz.MessagePublisher, unread biz.UnreadCounter, lister biz.ConversationMemberLister) *MessageService {
 	uc := biz.NewMessageUsecase(repo, membership, publisher, unread, lister, biz.StorageOptions{}, nil)
-	return NewMessageService(uc)
+	return NewMessageService(uc, nil)
 }
 
 // msgTestSecret 测试用的 JWT 密钥。

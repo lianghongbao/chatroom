@@ -15,6 +15,26 @@ message Bootstrap {
   Registry registry = 5;
   // 阿里云 OSS。聊天图片直传凭证的签发与校验都要用。
   Storage storage = 6;
+  // 消息状态机的时间窗配置（撤回 / 编辑 / 已读回执）。
+  MessageState message_state = 7;
+}
+
+// 消息状态机配置。
+//
+// 时间窗是「业务规则」不是「技术参数」—— 撤回窗口多长是产品决策，
+// 放配置里是为了能按环境调整（测试环境放宽、生产收紧）而不改代码。
+message MessageState {
+  // 撤回时间窗。从消息发出算起，超过这个时长就不能撤回了。
+  //
+  // 0 表示用默认值（2 分钟）。**不设上限** —— 有上限才能配，
+  // 但没有硬上限：产品想让客户能撤一整天也配得出来。
+  google.protobuf.Duration revoke_window = 1;
+  // 编辑时间窗。从消息发出算起，超过就不能编辑了。0 表示默认（2 分钟）。
+  google.protobuf.Duration edit_window = 2;
+  // 已读回执是否记录。关掉的话 MarkMessagesRead 只清未读数，不写回执。
+  //
+  // 留空按 true 处理 —— 回执是默认能力，要关得显式关。
+  optional bool track_read_receipts = 3;
 }
 
 // 阿里云 OSS。聊天图片直传凭证的签发与校验都要用。

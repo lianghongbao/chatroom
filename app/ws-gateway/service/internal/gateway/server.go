@@ -57,6 +57,12 @@ type MessageInfo struct {
 	Type           uint8 // 1=文本 2=图片
 	Content        string
 	CreatedAt      int64
+	// Status 消息状态 1=正常 2=已撤回 3=已编辑。
+	Status uint8
+	// RevokedAt 撤回时间（Unix 秒）。0 表示没撤回。
+	RevokedAt int64
+	// EditedAt 最后编辑时间（Unix 秒）。0 表示没编辑。
+	EditedAt int64
 }
 
 // Config 网关配置。
@@ -455,6 +461,9 @@ func (s *Server) handleResume(conn *Connection, frame *ClientFrame) {
 			MsgType:        m.Type,
 			Content:        m.Content,
 			CreatedAt:      m.CreatedAt,
+			Status:         m.Status,
+			RevokedAt:      m.RevokedAt,
+			EditedAt:       m.EditedAt,
 		}))
 	}
 
@@ -581,6 +590,9 @@ func (s *Server) BroadcastToMembers(memberIDs []string, senderID string, payload
 		MsgType:        msg.Type,
 		Content:        msg.Content,
 		CreatedAt:      msg.CreatedAt,
+		Status:         msg.Status,
+		RevokedAt:      msg.RevokedAt,
+		EditedAt:       msg.EditedAt,
 	})
 
 	for _, uid := range memberIDs {

@@ -16,6 +16,8 @@ type Tx struct {
 	Conversation *ConversationClient
 	// ConversationMember is the client for interacting with the ConversationMember builders.
 	ConversationMember *ConversationMemberClient
+	// ReadReceipt is the client for interacting with the ReadReceipt builders.
+	ReadReceipt *ReadReceiptClient
 
 	// lazily loaded.
 	client     *Client
@@ -149,6 +151,7 @@ func (tx *Tx) Client() *Client {
 func (tx *Tx) init() {
 	tx.Conversation = NewConversationClient(tx.config)
 	tx.ConversationMember = NewConversationMemberClient(tx.config)
+	tx.ReadReceipt = NewReadReceiptClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.

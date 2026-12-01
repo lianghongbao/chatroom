@@ -5,6 +5,7 @@ package ent
 import (
 	"chatroom/app/conversation/service/internal/data/ent/conversation"
 	"chatroom/app/conversation/service/internal/data/ent/conversationmember"
+	"chatroom/app/conversation/service/internal/data/ent/readreceipt"
 	"chatroom/app/conversation/service/internal/data/ent/schema"
 	"time"
 )
@@ -69,4 +70,22 @@ func init() {
 	conversationmemberDescJoinedAt := conversationmemberFields[4].Descriptor()
 	// conversationmember.DefaultJoinedAt holds the default value on creation for the joined_at field.
 	conversationmember.DefaultJoinedAt = conversationmemberDescJoinedAt.Default.(func() time.Time)
+	readreceiptFields := schema.ReadReceipt{}.Fields()
+	_ = readreceiptFields
+	// readreceiptDescConversationID is the schema descriptor for conversation_id field.
+	readreceiptDescConversationID := readreceiptFields[1].Descriptor()
+	// readreceipt.ConversationIDValidator is a validator for the "conversation_id" field. It is called by the builders before save.
+	readreceipt.ConversationIDValidator = readreceiptDescConversationID.Validators[0].(func(uint64) error)
+	// readreceiptDescMessageID is the schema descriptor for message_id field.
+	readreceiptDescMessageID := readreceiptFields[2].Descriptor()
+	// readreceipt.MessageIDValidator is a validator for the "message_id" field. It is called by the builders before save.
+	readreceipt.MessageIDValidator = readreceiptDescMessageID.Validators[0].(func(uint64) error)
+	// readreceiptDescUserID is the schema descriptor for user_id field.
+	readreceiptDescUserID := readreceiptFields[3].Descriptor()
+	// readreceipt.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	readreceipt.UserIDValidator = readreceiptDescUserID.Validators[0].(func(string) error)
+	// readreceiptDescReadAt is the schema descriptor for read_at field.
+	readreceiptDescReadAt := readreceiptFields[4].Descriptor()
+	// readreceipt.DefaultReadAt holds the default value on creation for the read_at field.
+	readreceipt.DefaultReadAt = readreceiptDescReadAt.Default.(func() time.Time)
 }

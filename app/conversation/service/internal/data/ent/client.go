@@ -13,6 +13,7 @@ import (
 
 	"chatroom/app/conversation/service/internal/data/ent/conversation"
 	"chatroom/app/conversation/service/internal/data/ent/conversationmember"
+	"chatroom/app/conversation/service/internal/data/ent/readreceipt"
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect"
@@ -29,6 +30,8 @@ type Client struct {
 	Conversation *ConversationClient
 	// ConversationMember is the client for interacting with the ConversationMember builders.
 	ConversationMember *ConversationMemberClient
+	// ReadReceipt is the client for interacting with the ReadReceipt builders.
+	ReadReceipt *ReadReceiptClient
 }
 
 // NewClient creates a new client configured with the given options.
@@ -42,6 +45,7 @@ func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
 	c.Conversation = NewConversationClient(c.config)
 	c.ConversationMember = NewConversationMemberClient(c.config)
+	c.ReadReceipt = NewReadReceiptClient(c.config)
 }
 
 type (
@@ -136,6 +140,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		config:             cfg,
 		Conversation:       NewConversationClient(cfg),
 		ConversationMember: NewConversationMemberClient(cfg),
+		ReadReceipt:        NewReadReceiptClient(cfg),
 	}, nil
 }
 
@@ -157,6 +162,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		config:             cfg,
 		Conversation:       NewConversationClient(cfg),
 		ConversationMember: NewConversationMemberClient(cfg),
+		ReadReceipt:        NewReadReceiptClient(cfg),
 	}, nil
 }
 
@@ -187,6 +193,7 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	c.Conversation.Use(hooks...)
 	c.ConversationMember.Use(hooks...)
+	c.ReadReceipt.Use(hooks...)
 }
 
 // Intercept adds the query interceptors to all the entity clients.
@@ -194,6 +201,7 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	c.Conversation.Intercept(interceptors...)
 	c.ConversationMember.Intercept(interceptors...)
+	c.ReadReceipt.Intercept(interceptors...)
 }
 
 // Mutate implements the ent.Mutator interface.
@@ -203,6 +211,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Conversation.mutate(ctx, m)
 	case *ConversationMemberMutation:
 		return c.ConversationMember.mutate(ctx, m)
+	case *ReadReceiptMutation:
+		return c.ReadReceipt.mutate(ctx, m)
 	default:
 		return nil, fmt.Errorf("ent: unknown mutation type %T", m)
 	}
@@ -506,12 +516,145 @@ func (c *ConversationMemberClient) mutate(ctx context.Context, m *ConversationMe
 	}
 }
 
+// ReadReceiptClient is a client for the ReadReceipt schema.
+type ReadReceiptClient struct {
+	config
+}
+
+// NewReadReceiptClient returns a client for the ReadReceipt from the given config.
+func NewReadReceiptClient(c config) *ReadReceiptClient {
+	return &ReadReceiptClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `readreceipt.Hooks(f(g(h())))`.
+func (c *ReadReceiptClient) Use(hooks ...Hook) {
+	c.hooks.ReadReceipt = append(c.hooks.ReadReceipt, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `readreceipt.Intercept(f(g(h())))`.
+func (c *ReadReceiptClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ReadReceipt = append(c.inters.ReadReceipt, interceptors...)
+}
+
+// Create returns a builder for creating a ReadReceipt entity.
+func (c *ReadReceiptClient) Create() *ReadReceiptCreate {
+	mutation := newReadReceiptMutation(c.config, OpCreate)
+	return &ReadReceiptCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ReadReceipt entities.
+func (c *ReadReceiptClient) CreateBulk(builders ...*ReadReceiptCreate) *ReadReceiptCreateBulk {
+	return &ReadReceiptCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ReadReceiptClient) MapCreateBulk(slice any, setFunc func(*ReadReceiptCreate, int)) *ReadReceiptCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ReadReceiptCreateBulk{err: fmt.Errorf("calling to ReadReceiptClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ReadReceiptCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ReadReceiptCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ReadReceipt.
+func (c *ReadReceiptClient) Update() *ReadReceiptUpdate {
+	mutation := newReadReceiptMutation(c.config, OpUpdate)
+	return &ReadReceiptUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ReadReceiptClient) UpdateOne(_m *ReadReceipt) *ReadReceiptUpdateOne {
+	mutation := newReadReceiptMutation(c.config, OpUpdateOne, withReadReceipt(_m))
+	return &ReadReceiptUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ReadReceiptClient) UpdateOneID(id uint64) *ReadReceiptUpdateOne {
+	mutation := newReadReceiptMutation(c.config, OpUpdateOne, withReadReceiptID(id))
+	return &ReadReceiptUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ReadReceipt.
+func (c *ReadReceiptClient) Delete() *ReadReceiptDelete {
+	mutation := newReadReceiptMutation(c.config, OpDelete)
+	return &ReadReceiptDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ReadReceiptClient) DeleteOne(_m *ReadReceipt) *ReadReceiptDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ReadReceiptClient) DeleteOneID(id uint64) *ReadReceiptDeleteOne {
+	builder := c.Delete().Where(readreceipt.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ReadReceiptDeleteOne{builder}
+}
+
+// Query returns a query builder for ReadReceipt.
+func (c *ReadReceiptClient) Query() *ReadReceiptQuery {
+	return &ReadReceiptQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeReadReceipt},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ReadReceipt entity by its id.
+func (c *ReadReceiptClient) Get(ctx context.Context, id uint64) (*ReadReceipt, error) {
+	return c.Query().Where(readreceipt.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ReadReceiptClient) GetX(ctx context.Context, id uint64) *ReadReceipt {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *ReadReceiptClient) Hooks() []Hook {
+	return c.hooks.ReadReceipt
+}
+
+// Interceptors returns the client interceptors.
+func (c *ReadReceiptClient) Interceptors() []Interceptor {
+	return c.inters.ReadReceipt
+}
+
+func (c *ReadReceiptClient) mutate(ctx context.Context, m *ReadReceiptMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ReadReceiptCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ReadReceiptUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ReadReceiptUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ReadReceiptDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ReadReceipt mutation op: %q", m.Op())
+	}
+}
+
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		Conversation, ConversationMember []ent.Hook
+		Conversation, ConversationMember, ReadReceipt []ent.Hook
 	}
 	inters struct {
-		Conversation, ConversationMember []ent.Interceptor
+		Conversation, ConversationMember, ReadReceipt []ent.Interceptor
 	}
 )

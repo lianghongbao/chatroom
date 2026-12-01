@@ -30,8 +30,11 @@ const OperationConversationLeaveConversation = "/api.conversation.v1.Conversatio
 const OperationConversationListConversationMembers = "/api.conversation.v1.Conversation/ListConversationMembers"
 const OperationConversationListConversations = "/api.conversation.v1.Conversation/ListConversations"
 const OperationConversationListMembers = "/api.conversation.v1.Conversation/ListMembers"
+const OperationConversationListReadMessageIDs = "/api.conversation.v1.Conversation/ListReadMessageIDs"
+const OperationConversationListReadReceipts = "/api.conversation.v1.Conversation/ListReadReceipts"
 const OperationConversationListUnread = "/api.conversation.v1.Conversation/ListUnread"
 const OperationConversationListUserConversations = "/api.conversation.v1.Conversation/ListUserConversations"
+const OperationConversationMarkMessagesRead = "/api.conversation.v1.Conversation/MarkMessagesRead"
 const OperationConversationRemoveMember = "/api.conversation.v1.Conversation/RemoveMember"
 const OperationConversationTransferOwner = "/api.conversation.v1.Conversation/TransferOwner"
 const OperationConversationUpdateConversation = "/api.conversation.v1.Conversation/UpdateConversation"
@@ -81,11 +84,30 @@ type ConversationHTTPServer interface {
 	ListConversations(context.Context, *ListConversationsRequest) (*ListConversationsReply, error)
 	// ListMembers ListMembers 列出会话成员。仅会话成员可见。
 	ListMembers(context.Context, *ListMembersRequest) (*ListMembersReply, error)
+	// ListReadMessageIDs ListReadMessageIDs 列某成员在某会话里读过的消息 id。
+	//
+	// 给 message 服务组装消息列表的 read 标记用 —— 一次拿回这个成员在这段
+	// 会话里读过的全部消息 id，列表渲染时按 id 查表，不用每条消息问一次。
+	//
+	// 只认内部凭证。
+	ListReadMessageIDs(context.Context, *ListReadMessageIDsRequest) (*ListReadMessageIDsReply, error)
+	// ListReadReceipts ListReadReceipts 列读了某条消息的成员。
+	//
+	// 只认内部凭证 —— 给 message 服务的 GetReadReceipts 用。
+	ListReadReceipts(context.Context, *ListReadReceiptsRequest) (*ListReadReceiptsReply, error)
 	// ListUnread ListUnread 查某个 uid 在所有会话的未读数。
 	ListUnread(context.Context, *ListUnreadRequest) (*ListUnreadReply, error)
 	// ListUserConversations ListUserConversations 列某个用户参与的所有会话 id（不校验调用方身份，只认内部凭证）。
 	// ws-gateway 用它找「用户的同伴在哪些会话里」以便上线通知。跟 ListConversations 的区别：那个要用户 JWT 且返回详情。
 	ListUserConversations(context.Context, *ListUserConversationsRequest) (*ListUserConversationsReply, error)
+	// MarkMessagesRead MarkMessagesRead 记录「某成员读到了某条消息」的回执。
+	//
+	// 回执存在 conversation 服务而不是 message 服务 —— 「谁读了」是会话成员关系，
+	// 不是消息属性。message 服务通过它把已读回执落库。
+	//
+	// 幂等：重复标记同一条消息不会产生第二条回执（唯一索引仲裁）。
+	// 只认内部凭证 —— 调用方是 message 服务，不是终端用户。
+	MarkMessagesRead(context.Context, *MarkMessagesReadRequest) (*MarkMessagesReadReply, error)
 	// RemoveMember RemoveMember 踢人。仅群主可调用，且不能踢自己。
 	RemoveMember(context.Context, *RemoveMemberRequest) (*RemoveMemberReply, error)
 	// TransferOwner TransferOwner 转让群主。仅当前群主可调用，新群主必须是群成员。
@@ -125,6 +147,9 @@ func RegisterConversationHTTPServer(s *http.Server, srv ConversationHTTPServer) 
 	r.Handle("POST", "/api/conversation/unread/list", _Conversation_ListUnread0_HTTP_Handler(srv))
 	r.Handle("POST", "/api/conversation/members/all", _Conversation_ListConversationMembers0_HTTP_Handler(srv))
 	r.Handle("POST", "/api/conversation/user_conversations", _Conversation_ListUserConversations0_HTTP_Handler(srv))
+	r.Handle("POST", "/api/conversation/read_receipts", _Conversation_MarkMessagesRead0_HTTP_Handler(srv))
+	r.Handle("POST", "/api/conversation/read_receipts/list", _Conversation_ListReadReceipts0_HTTP_Handler(srv))
+	r.Handle("POST", "/api/conversation/read_receipts/ids", _Conversation_ListReadMessageIDs0_HTTP_Handler(srv))
 }
 
 func _Conversation_CreateConversation0_HTTP_Handler(srv ConversationHTTPServer) func(ctx http.Context) error {
@@ -507,6 +532,63 @@ func _Conversation_ListUserConversations0_HTTP_Handler(srv ConversationHTTPServe
 	}
 }
 
+func _Conversation_MarkMessagesRead0_HTTP_Handler(srv ConversationHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in MarkMessagesReadRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationConversationMarkMessagesRead)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.MarkMessagesRead(ctx, req.(*MarkMessagesReadRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*MarkMessagesReadReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _Conversation_ListReadReceipts0_HTTP_Handler(srv ConversationHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in ListReadReceiptsRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationConversationListReadReceipts)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ListReadReceipts(ctx, req.(*ListReadReceiptsRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*ListReadReceiptsReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _Conversation_ListReadMessageIDs0_HTTP_Handler(srv ConversationHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in ListReadMessageIDsRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationConversationListReadMessageIDs)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ListReadMessageIDs(ctx, req.(*ListReadMessageIDsRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*ListReadMessageIDsReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type ConversationHTTPClient interface {
 	// AddMembers AddMembers 往群聊加成员。仅群主可调用。
 	AddMembers(ctx context.Context, req *AddMembersRequest, opts ...http.CallOption) (rsp *AddMembersReply, err error)
@@ -550,11 +632,30 @@ type ConversationHTTPClient interface {
 	ListConversations(ctx context.Context, req *ListConversationsRequest, opts ...http.CallOption) (rsp *ListConversationsReply, err error)
 	// ListMembers ListMembers 列出会话成员。仅会话成员可见。
 	ListMembers(ctx context.Context, req *ListMembersRequest, opts ...http.CallOption) (rsp *ListMembersReply, err error)
+	// ListReadMessageIDs ListReadMessageIDs 列某成员在某会话里读过的消息 id。
+	//
+	// 给 message 服务组装消息列表的 read 标记用 —— 一次拿回这个成员在这段
+	// 会话里读过的全部消息 id，列表渲染时按 id 查表，不用每条消息问一次。
+	//
+	// 只认内部凭证。
+	ListReadMessageIDs(ctx context.Context, req *ListReadMessageIDsRequest, opts ...http.CallOption) (rsp *ListReadMessageIDsReply, err error)
+	// ListReadReceipts ListReadReceipts 列读了某条消息的成员。
+	//
+	// 只认内部凭证 —— 给 message 服务的 GetReadReceipts 用。
+	ListReadReceipts(ctx context.Context, req *ListReadReceiptsRequest, opts ...http.CallOption) (rsp *ListReadReceiptsReply, err error)
 	// ListUnread ListUnread 查某个 uid 在所有会话的未读数。
 	ListUnread(ctx context.Context, req *ListUnreadRequest, opts ...http.CallOption) (rsp *ListUnreadReply, err error)
 	// ListUserConversations ListUserConversations 列某个用户参与的所有会话 id（不校验调用方身份，只认内部凭证）。
 	// ws-gateway 用它找「用户的同伴在哪些会话里」以便上线通知。跟 ListConversations 的区别：那个要用户 JWT 且返回详情。
 	ListUserConversations(ctx context.Context, req *ListUserConversationsRequest, opts ...http.CallOption) (rsp *ListUserConversationsReply, err error)
+	// MarkMessagesRead MarkMessagesRead 记录「某成员读到了某条消息」的回执。
+	//
+	// 回执存在 conversation 服务而不是 message 服务 —— 「谁读了」是会话成员关系，
+	// 不是消息属性。message 服务通过它把已读回执落库。
+	//
+	// 幂等：重复标记同一条消息不会产生第二条回执（唯一索引仲裁）。
+	// 只认内部凭证 —— 调用方是 message 服务，不是终端用户。
+	MarkMessagesRead(ctx context.Context, req *MarkMessagesReadRequest, opts ...http.CallOption) (rsp *MarkMessagesReadReply, err error)
 	// RemoveMember RemoveMember 踢人。仅群主可调用，且不能踢自己。
 	RemoveMember(ctx context.Context, req *RemoveMemberRequest, opts ...http.CallOption) (rsp *RemoveMemberReply, err error)
 	// TransferOwner TransferOwner 转让群主。仅当前群主可调用，新群主必须是群成员。
@@ -826,6 +927,49 @@ func (c *ConversationHTTPClientImpl) ListMembers(ctx context.Context, in *ListMe
 	return &out, nil
 }
 
+// ListReadMessageIDs ListReadMessageIDs 列某成员在某会话里读过的消息 id。
+//
+// 给 message 服务组装消息列表的 read 标记用 —— 一次拿回这个成员在这段
+// 会话里读过的全部消息 id，列表渲染时按 id 查表，不用每条消息问一次。
+//
+// 只认内部凭证。
+func (c *ConversationHTTPClientImpl) ListReadMessageIDs(ctx context.Context, in *ListReadMessageIDsRequest, opts ...http.CallOption) (*ListReadMessageIDsReply, error) {
+	var out ListReadMessageIDsReply
+	pattern := "/api/conversation/read_receipts/ids"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationConversationListReadMessageIDs),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListReadReceipts ListReadReceipts 列读了某条消息的成员。
+//
+// 只认内部凭证 —— 给 message 服务的 GetReadReceipts 用。
+func (c *ConversationHTTPClientImpl) ListReadReceipts(ctx context.Context, in *ListReadReceiptsRequest, opts ...http.CallOption) (*ListReadReceiptsReply, error) {
+	var out ListReadReceiptsReply
+	pattern := "/api/conversation/read_receipts/list"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationConversationListReadReceipts),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListUnread ListUnread 查某个 uid 在所有会话的未读数。
 func (c *ConversationHTTPClientImpl) ListUnread(ctx context.Context, in *ListUnreadRequest, opts ...http.CallOption) (*ListUnreadReply, error) {
 	var out ListUnreadReply
@@ -854,6 +998,30 @@ func (c *ConversationHTTPClientImpl) ListUserConversations(ctx context.Context, 
 		http.Accept("application/protojson"),
 		http.ContentType("application/protojson"),
 		http.Operation(OperationConversationListUserConversations),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MarkMessagesRead MarkMessagesRead 记录「某成员读到了某条消息」的回执。
+//
+// 回执存在 conversation 服务而不是 message 服务 —— 「谁读了」是会话成员关系，
+// 不是消息属性。message 服务通过它把已读回执落库。
+//
+// 幂等：重复标记同一条消息不会产生第二条回执（唯一索引仲裁）。
+// 只认内部凭证 —— 调用方是 message 服务，不是终端用户。
+func (c *ConversationHTTPClientImpl) MarkMessagesRead(ctx context.Context, in *MarkMessagesReadRequest, opts ...http.CallOption) (*MarkMessagesReadReply, error) {
+	var out MarkMessagesReadReply
+	pattern := "/api/conversation/read_receipts"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationConversationMarkMessagesRead),
 		http.PathTemplate(pattern),
 	}, opts...)
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)

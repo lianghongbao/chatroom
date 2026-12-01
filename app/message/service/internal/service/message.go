@@ -14,11 +14,17 @@ type MessageService struct {
 	pb.UnimplementedMessageServer
 
 	uc *biz.MessageUsecase
+	// state 消息状态机用例（撤回 / 编辑 / 已读回执）。
+	// 为 nil 时这些端点返参数错误 —— 状态机是独立能力，
+	// 不该让整个消息服务起不来。
+	state *biz.StateUsecase
 }
 
-// NewMessageService 构造 MessageService。uc 是消息用例。
-func NewMessageService(uc *biz.MessageUsecase) *MessageService {
-	return &MessageService{uc: uc}
+// NewMessageService 构造 MessageService。
+// uc 是消息用例
+// state 是消息状态机用例（撤回 / 编辑 / 已读回执）
+func NewMessageService(uc *biz.MessageUsecase, state *biz.StateUsecase) *MessageService {
+	return &MessageService{uc: uc, state: state}
 }
 
 // SendMessage 发消息。req 是发消息请求。
@@ -169,6 +175,92 @@ func (s *MessageService) GetVideoUploadToken(ctx context.Context, req *pb.GetVid
 	}, nil
 }
 
+// RevokeMessage 撤回一条消息。req 是撤回请求。
+func (s *MessageService) RevokeMessage(ctx context.Context, req *pb.RevokeMessageRequest) (*pb.RevokeMessageReply, error) {
+	if req == nil || req.GetMessageId() == 0 {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	uid, ok := middleware.FromContext(ctx)
+	if !ok {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	if s.state == nil {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	msg, err := s.state.Revoke(ctx, uid, req.GetMessageId())
+	if err != nil {
+		return nil, err
+	}
+	return &pb.RevokeMessageReply{Message: convertMessageInfo(msg)}, nil
+}
+
+// EditMessage 编辑一条消息。req 是编辑请求。
+func (s *MessageService) EditMessage(ctx context.Context, req *pb.EditMessageRequest) (*pb.EditMessageReply, error) {
+	if req == nil || req.GetMessageId() == 0 {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	uid, ok := middleware.FromContext(ctx)
+	if !ok {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	if s.state == nil {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	msg, err := s.state.Edit(ctx, uid, req.GetMessageId(), req.GetContent())
+	if err != nil {
+		return nil, err
+	}
+	return &pb.EditMessageReply{Message: convertMessageInfo(msg)}, nil
+}
+
+// MarkMessagesRead 标记消息已读并记录回执。req 是标记请求。
+func (s *MessageService) MarkMessagesRead(ctx context.Context, req *pb.MarkMessagesReadRequest) (*pb.MarkMessagesReadReply, error) {
+	if req == nil || req.GetConversationId() == 0 {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	uid, ok := middleware.FromContext(ctx)
+	if !ok {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	if s.state == nil {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	// clear_unread 是 optional bool —— proto3 里不传就是 false。
+	// 但客户端「标记已读」几乎总是想清角标，所以不传时按 true 处理。
+	clearUnread := req.ClearUnread == nil || req.GetClearUnread()
+	marked, unread, err := s.state.MarkRead(ctx, uid, req.GetConversationId(), req.GetUpToMessageId(), clearUnread)
+	if err != nil {
+		return nil, err
+	}
+	return &pb.MarkMessagesReadReply{MarkedCount: marked, UnreadCount: unread}, nil
+}
+
+// GetReadReceipts 查一条消息的已读回执。req 是查询请求。
+func (s *MessageService) GetReadReceipts(ctx context.Context, req *pb.GetReadReceiptsRequest) (*pb.GetReadReceiptsReply, error) {
+	if req == nil || req.GetConversationId() == 0 || req.GetMessageId() == 0 {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	uid, ok := middleware.FromContext(ctx)
+	if !ok {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	if s.state == nil {
+		return nil, biz.ErrMessageInvalidArgument
+	}
+	receipts, count, err := s.state.GetReadReceipts(ctx, uid, req.GetConversationId(), req.GetMessageId())
+	if err != nil {
+		return nil, err
+	}
+	out := &pb.GetReadReceiptsReply{ReadCount: count, Receipts: make([]*pb.ReadReceipt, 0, len(receipts))}
+	for _, r := range receipts {
+		out.Receipts = append(out.Receipts, &pb.ReadReceipt{
+			UserId: r.UserID,
+			ReadAt: r.ReadAt.Unix(),
+		})
+	}
+	return out, nil
+}
+
 // messageTypeFromDTO 把 proto MessageType 转成 biz.MessageType。
 // t 是 proto 里的消息类型枚举，未知值返 ErrMessageInvalidArgument。
 func messageTypeFromDTO(t pb.MessageType) (biz.MessageType, error) {
@@ -194,14 +286,24 @@ func convertMessageInfo(m *biz.Message) *pb.MessageInfo {
 	if m == nil {
 		return nil
 	}
-	return &pb.MessageInfo{
+	info := &pb.MessageInfo{
 		Id:             m.ID,
 		ConversationId: m.ConversationID,
 		SenderId:       m.SenderID,
 		Type:           messageTypeToDTO(m.Type),
 		Content:        m.Content,
 		CreatedAt:      m.CreatedAt.Unix(),
+		Status:         messageStatusToDTO(m.Status),
 	}
+	// 撤回/编辑时间是可空的 —— 指针为 nil 时不该输出 0，
+	// 0 会被前端当成「1970 年撤回了」。
+	if m.RevokedAt != nil {
+		info.RevokedAt = m.RevokedAt.Unix()
+	}
+	if m.EditedAt != nil {
+		info.EditedAt = m.EditedAt.Unix()
+	}
+	return info
 }
 
 // messageTypeToDTO 把 biz.MessageType 转成 proto MessageType。t 是领域里的消息类型，未知值返 UNSPECIFIED。
@@ -217,6 +319,20 @@ func messageTypeToDTO(t biz.MessageType) pb.MessageType {
 		return pb.MessageType_MESSAGE_TYPE_VIDEO
 	default:
 		return pb.MessageType_MESSAGE_TYPE_UNSPECIFIED
+	}
+}
+
+// messageStatusToDTO 把 biz.MessageStatus 转成 proto MessageStatus。s 是领域里的消息状态，未知值返 UNSPECIFIED。
+func messageStatusToDTO(s biz.MessageStatus) pb.MessageStatus {
+	switch s {
+	case biz.MessageStatusNormal:
+		return pb.MessageStatus_MESSAGE_STATUS_NORMAL
+	case biz.MessageStatusRevoked:
+		return pb.MessageStatus_MESSAGE_STATUS_REVOKED
+	case biz.MessageStatusEdited:
+		return pb.MessageStatus_MESSAGE_STATUS_EDITED
+	default:
+		return pb.MessageStatus_MESSAGE_STATUS_UNSPECIFIED
 	}
 }
 

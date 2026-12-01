@@ -124,6 +124,11 @@ access token 签名不对时由 `pkg/middleware` 直接产生。
 | `MESSAGE_VIDEO_UPLOAD_URL_INVALID` | 400 | 视频地址不是本系统签发的 |
 | `MESSAGE_VIDEO_UPLOAD_OBJECT_NOT_FOUND` | 400 | OSS 上没有该视频对象 |
 | `MESSAGE_VIDEO_UPLOAD_OBJECT_MISMATCH` | 400 | 视频对象大小或类型与策略不符 |
+| `MESSAGE_REVOKED` | 400 | 消息已撤回，不能再撤回或编辑 |
+| `MESSAGE_NOT_SENDER` | 403 | 只有发送者能撤回 / 编辑自己的消息 |
+| `MESSAGE_REVOKE_TIMEOUT` | 400 | 超出撤回时间窗 |
+| `MESSAGE_EDIT_NOT_SUPPORTED` | 400 | 该消息类型不支持编辑（仅文本可编辑） |
+| `MESSAGE_EDIT_TIMEOUT` | 400 | 超出编辑时间窗 |
 
 ## 不存在的会话一律折叠成 404
 

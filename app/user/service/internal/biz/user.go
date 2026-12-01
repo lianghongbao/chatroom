@@ -339,6 +339,14 @@ func (uc *UserUsecase) Register(ctx context.Context, username, password, nicknam
 	if err := validatePassword(password); err != nil {
 		return "", err
 	}
+	// nickname 留空回退 username —— proto 的 RegisterRequest.nickname 写明了这条。
+	//
+	// 不兜底的话：注册表单只填用户名和密码时，昵称是空串，
+	// 会话成员列表里就显示成「未知用户」——
+	// 看着像跨服务取资料失败，其实是注册时压根没落上昵称。
+	if nickname == "" {
+		nickname = username
+	}
 	if err := validateProfile(nickname, ""); err != nil {
 		return "", err
 	}

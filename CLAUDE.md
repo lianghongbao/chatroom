@@ -283,6 +283,20 @@ c.Add("redis", false, d.PingRedis)  // 软依赖
 → `/healthz`。探针的 `timeoutSeconds` 要大于 `pkg/health` 的单项超时（2s），
 否则探针先放弃、服务端还在探。
 
+### 消息状态机的归属
+
+消息发出之后的**撤回 / 编辑**住在 message 服务（改的是 `messages` 表的字段），
+**已读回执**住在 conversation 服务 —— 「谁读了」是会话成员关系，不是消息属性。
+
+回执服务跨进程调用（`X-Internal-Token`），message 服务是调用方：
+`remote_conversation.go` 的 `MarkRead` / `ListReadMessageIDs` / `ListReceipts`，
+`remote_conversation_adapter.go` 折成 `biz.ReadReceiptRecorder`。
+
+**回执写失败不影响未读数清零** —— 未读数是角标，回执是精确记录，两者独立降级
+比强绑在一起好。
+
+细节见 [docs/message-state.md](docs/message-state.md)。
+
 ### 各层职责
 
 **service（DTO ↔ DO）**

@@ -10,6 +10,33 @@ info:
          网关无状态，靠 Pub/Sub 支持多实例水平扩展。
     version: 0.0.1
 paths:
+    /api/message/edit:
+        post:
+            tags:
+                - Message
+            description: |-
+                EditMessage 编辑一条消息的内容。
+
+                 只有发送者能编辑自己的消息，且只能在时间窗内编辑（默认 2 分钟）。
+                 只有文本消息能编辑 —— 图片 / 表情 / 视频的 content 是 URL 或表情字符，
+                 改了就对不上 OSS 上传时签的凭证校验。
+
+                 编辑是**覆盖**不是追加：content 直接替换。编辑后仍可继续编辑（每次都刷新时间戳），
+                 但不能编辑已撤回的消息。
+            operationId: Message_EditMessage
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/api.message.v1.EditMessageRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/api.message.v1.EditMessageReply'
     /api/message/image/upload_token:
         post:
             tags:
@@ -96,6 +123,88 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/api.message.v1.MarkReadReply'
+    /api/message/read_receipts:
+        get:
+            tags:
+                - Message
+            description: |-
+                GetReadReceipts 查一条消息的已读回执。
+
+                 返回读了这条消息的成员列表（uid + 读的时间）。
+                 只有会话成员能查 —— 别人不能通过这个端点探测「谁看了这条消息」。
+            operationId: Message_GetReadReceipts
+            parameters:
+                - name: conversationId
+                  in: query
+                  description: 会话 ID。
+                  schema:
+                    type: string
+                - name: messageId
+                  in: query
+                  description: 消息 ID。
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/api.message.v1.GetReadReceiptsReply'
+        post:
+            tags:
+                - Message
+            description: |-
+                MarkMessagesRead 标记一批消息已读。
+
+                 与 MarkRead 的区别：MarkRead 清的是**会话级计数器**（未读数），
+                 这个端点记录的是**逐条**的已读回执（谁在什么时候读了哪几条）。
+
+                 up_to_message_id 是「读到哪条为止」—— 语义跟消息 id 单调递增对齐，
+                 客户端把当前看到的最后一条消息 id 传上来即可，不必逐条列举。
+
+                 已读回执由 conversation 服务存 —— 「谁读了」是会话成员关系，不是消息属性。
+            operationId: Message_MarkMessagesRead
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/api.message.v1.MarkMessagesReadRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/api.message.v1.MarkMessagesReadReply'
+    /api/message/revoke:
+        post:
+            tags:
+                - Message
+            description: |-
+                RevokeMessage 撤回一条消息。
+
+                 只有发送者能撤回自己的消息，且只能在时间窗内撤回（默认 2 分钟）。
+                 撤回后消息**仍���在库里**，只是内容被清空、状态改成 REVOKED ——
+                 「这条消息存在过，但已被撤回」这个事实本身要保留（不然对方看到消息凭空消失，
+                 不知道是撤回还是丢消息）。
+
+                 幂等：撤回一条已撤回的消息返 MESSAGE_REVOKED，不报错。
+            operationId: Message_RevokeMessage
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/api.message.v1.RevokeMessageRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/api.message.v1.RevokeMessageReply'
     /api/message/send:
         post:
             tags:
@@ -201,6 +310,24 @@ paths:
                                 $ref: '#/components/schemas/api.message.v1.GetVideoUploadTokenReply'
 components:
     schemas:
+        api.message.v1.EditMessageReply:
+            type: object
+            properties:
+                message:
+                    allOf:
+                        - $ref: '#/components/schemas/api.message.v1.MessageInfo'
+                    description: 编辑后的消息（状态 EDITED，edited_at 有值）。
+            description: EditMessageReply 编辑结果。
+        api.message.v1.EditMessageRequest:
+            type: object
+            properties:
+                messageId:
+                    type: string
+                    description: 要编辑的消息 ID。
+                content:
+                    type: string
+                    description: 新的消息内容。只能是文本消息，所以这里是纯文本。
+            description: EditMessageRequest 编辑消息。
         api.message.v1.GetImageUploadTokenReply:
             type: object
             properties:
@@ -249,6 +376,19 @@ components:
                     type: string
                     description: 文件后缀，不带点，如 "png"。必须在白名单内。
             description: GetImageUploadTokenRequest 签发聊天图片直传凭证。
+        api.message.v1.GetReadReceiptsReply:
+            type: object
+            properties:
+                receipts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/api.message.v1.ReadReceipt'
+                    description: 读了这条消息的成员，按读的时间正序（先读的在前）。
+                readCount:
+                    type: integer
+                    description: 读了这条消息的总人数。
+                    format: uint32
+            description: GetReadReceiptsReply 已读回执列表。
         api.message.v1.GetUnreadCountReply:
             type: object
             properties:
@@ -342,6 +482,39 @@ components:
                     type: boolean
                     description: 还有更多吗。为 true 时客户端应该继续拉（用 last_message_id 当 since_id）。
             description: ListMessagesSinceReply 增量消息。
+        api.message.v1.MarkMessagesReadReply:
+            type: object
+            properties:
+                markedCount:
+                    type: integer
+                    description: 标记了多少条消息的已读回执。
+                    format: uint32
+                unreadCount:
+                    type: integer
+                    description: 清零后的会话级未读数。clear_unread 为 false 时是原值。
+                    format: uint32
+            description: MarkMessagesReadReply 标记已读的结果。
+        api.message.v1.MarkMessagesReadRequest:
+            type: object
+            properties:
+                conversationId:
+                    type: string
+                    description: 会话 ID。
+                upToMessageId:
+                    type: string
+                    description: |-
+                        读到哪条为止（含）。这条及之前的消息都算已读。
+
+                         0 表示不指定 —— 只更新回执，不动会话级未读数。
+                clearUnread:
+                    type: boolean
+                    description: |-
+                        要不要同时清零会话级未读数。默认 true —— 客户端标记已读时
+                         顺手清角标是常规行为。
+
+                         用 optional：普通 bool 分不清「没传」和「传了 false」，
+                         没传时按 true 处理（proto3 里 optional 才有 presence）。
+            description: MarkMessagesReadRequest 标记已读。
         api.message.v1.MarkReadReply:
             type: object
             properties:
@@ -378,10 +551,55 @@ components:
                     description: |-
                         消息内容。文本消息是原文，图片消息是图片 URL，表情消息是表情字符，
                          视频消息是视频 URL。
+
+                         **已撤回的消息这个字段是空串** —— 撤回后原内容不再下发。
                 createdAt:
                     type: string
                     description: 发送时间（Unix 秒）。
+                status:
+                    type: integer
+                    description: 消息状态。缺省按 NORMAL 处理。
+                    format: enum
+                revokedAt:
+                    type: string
+                    description: 撤回时间（Unix 秒）。没撤回过是 0。
+                editedAt:
+                    type: string
+                    description: 最后一次编辑时间（Unix 秒）。没编辑过是 0。
+                read:
+                    type: boolean
+                    description: |-
+                        这条消息被读过吗。true 表示有至少一个会话成员读过。
+
+                         粗粒度的 —— 精确到「谁读了」用 GetReadReceipts 查。
+                         这个字段是为了让消息列表**一次拉完**就能渲染「已读」标记，
+                         不必对每条消息再发一个请求。
             description: MessageInfo 一条消息。
+        api.message.v1.ReadReceipt:
+            type: object
+            properties:
+                userId:
+                    type: string
+                    description: 读的人 uid。
+                readAt:
+                    type: string
+                    description: 读的时间（Unix 秒）。
+            description: ReadReceipt 一条已读回执。
+        api.message.v1.RevokeMessageReply:
+            type: object
+            properties:
+                message:
+                    allOf:
+                        - $ref: '#/components/schemas/api.message.v1.MessageInfo'
+                    description: 撤回后的消息（状态 REVOKED，content 已清空）。
+            description: RevokeMessageReply 撤回结果。
+        api.message.v1.RevokeMessageRequest:
+            type: object
+            properties:
+                messageId:
+                    type: string
+                    description: 要撤回的消息 ID。
+            description: RevokeMessageRequest 撤回消息。
         api.message.v1.SendMessageReply:
             type: object
             properties:

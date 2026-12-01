@@ -60,6 +60,17 @@ const (
 	ErrorReason_MESSAGE_VIDEO_UPLOAD_OBJECT_NOT_FOUND ErrorReason = 13
 	// 视频对象大小或类型跟上传策略不符。
 	ErrorReason_MESSAGE_VIDEO_UPLOAD_OBJECT_MISMATCH ErrorReason = 14
+	// 消息状态机相关
+	// 消息已被撤回 —— 不能再撤回、不能再编辑。
+	ErrorReason_MESSAGE_REVOKED ErrorReason = 15
+	// 调用方不是这条消息的发送者 —— 只有发送者能撤回 / 编辑自己的消息。
+	ErrorReason_MESSAGE_NOT_SENDER ErrorReason = 16
+	// 撤回超时 —— 超过允许撤回的时间窗。
+	ErrorReason_MESSAGE_REVOKE_TIMEOUT ErrorReason = 17
+	// 该消息类型不支持编辑 —— 图片 / 表情 / 视频不能改内容。
+	ErrorReason_MESSAGE_EDIT_NOT_SUPPORTED ErrorReason = 18
+	// 编辑超时 —— 超过允许编辑的时间窗。
+	ErrorReason_MESSAGE_EDIT_TIMEOUT ErrorReason = 19
 )
 
 // Enum value maps for ErrorReason.
@@ -80,6 +91,11 @@ var (
 		12: "MESSAGE_VIDEO_UPLOAD_URL_INVALID",
 		13: "MESSAGE_VIDEO_UPLOAD_OBJECT_NOT_FOUND",
 		14: "MESSAGE_VIDEO_UPLOAD_OBJECT_MISMATCH",
+		15: "MESSAGE_REVOKED",
+		16: "MESSAGE_NOT_SENDER",
+		17: "MESSAGE_REVOKE_TIMEOUT",
+		18: "MESSAGE_EDIT_NOT_SUPPORTED",
+		19: "MESSAGE_EDIT_TIMEOUT",
 	}
 	ErrorReason_value = map[string]int32{
 		"MESSAGE_UNSPECIFIED":                   0,
@@ -97,6 +113,11 @@ var (
 		"MESSAGE_VIDEO_UPLOAD_URL_INVALID":      12,
 		"MESSAGE_VIDEO_UPLOAD_OBJECT_NOT_FOUND": 13,
 		"MESSAGE_VIDEO_UPLOAD_OBJECT_MISMATCH":  14,
+		"MESSAGE_REVOKED":                       15,
+		"MESSAGE_NOT_SENDER":                    16,
+		"MESSAGE_REVOKE_TIMEOUT":                17,
+		"MESSAGE_EDIT_NOT_SUPPORTED":            18,
+		"MESSAGE_EDIT_TIMEOUT":                  19,
 	}
 )
 
@@ -131,7 +152,7 @@ var File_message_service_v1_error_reason_proto protoreflect.FileDescriptor
 
 const file_message_service_v1_error_reason_proto_rawDesc = "" +
 	"\n" +
-	"%message/service/v1/error_reason.proto\x12\x0eapi.message.v1*\x8d\x04\n" +
+	"%message/service/v1/error_reason.proto\x12\x0eapi.message.v1*\x90\x05\n" +
 	"\vErrorReason\x12\x17\n" +
 	"\x13MESSAGE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11MESSAGE_NOT_FOUND\x10\x01\x12\x1c\n" +
@@ -148,7 +169,12 @@ const file_message_service_v1_error_reason_proto_rawDesc = "" +
 	"$MESSAGE_VIDEO_UPLOAD_EXT_NOT_ALLOWED\x10\v\x12$\n" +
 	" MESSAGE_VIDEO_UPLOAD_URL_INVALID\x10\f\x12)\n" +
 	"%MESSAGE_VIDEO_UPLOAD_OBJECT_NOT_FOUND\x10\r\x12(\n" +
-	"$MESSAGE_VIDEO_UPLOAD_OBJECT_MISMATCH\x10\x0eBE\n" +
+	"$MESSAGE_VIDEO_UPLOAD_OBJECT_MISMATCH\x10\x0e\x12\x13\n" +
+	"\x0fMESSAGE_REVOKED\x10\x0f\x12\x16\n" +
+	"\x12MESSAGE_NOT_SENDER\x10\x10\x12\x1a\n" +
+	"\x16MESSAGE_REVOKE_TIMEOUT\x10\x11\x12\x1e\n" +
+	"\x1aMESSAGE_EDIT_NOT_SUPPORTED\x10\x12\x12\x18\n" +
+	"\x14MESSAGE_EDIT_TIMEOUT\x10\x13BE\n" +
 	"\x0eapi.message.v1P\x01Z\"chatroom/api/message/service/v1;v1\xa2\x02\fAPIMessageV1b\x06proto3"
 
 var (

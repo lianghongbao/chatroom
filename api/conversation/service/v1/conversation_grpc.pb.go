@@ -39,6 +39,9 @@ const (
 	Conversation_ListUnread_FullMethodName                = "/api.conversation.v1.Conversation/ListUnread"
 	Conversation_ListConversationMembers_FullMethodName   = "/api.conversation.v1.Conversation/ListConversationMembers"
 	Conversation_ListUserConversations_FullMethodName     = "/api.conversation.v1.Conversation/ListUserConversations"
+	Conversation_MarkMessagesRead_FullMethodName          = "/api.conversation.v1.Conversation/MarkMessagesRead"
+	Conversation_ListReadReceipts_FullMethodName          = "/api.conversation.v1.Conversation/ListReadReceipts"
+	Conversation_ListReadMessageIDs_FullMethodName        = "/api.conversation.v1.Conversation/ListReadMessageIDs"
 )
 
 // ConversationClient is the client API for Conversation service.
@@ -111,6 +114,25 @@ type ConversationClient interface {
 	// ListUserConversations 列某个用户参与的所有会话 id（不校验调用方身份，只认内部凭证）。
 	// ws-gateway 用它找「用户的同伴在哪些会话里」以便上线通知。跟 ListConversations 的区别：那个要用户 JWT 且返回详情。
 	ListUserConversations(ctx context.Context, in *ListUserConversationsRequest, opts ...grpc.CallOption) (*ListUserConversationsReply, error)
+	// MarkMessagesRead 记录「某成员读到了某条消息」的回执。
+	//
+	// 回执存在 conversation 服务而不是 message 服务 —— 「谁读了」是会话成员关系，
+	// 不是消息属性。message 服务通过它把已读回执落库。
+	//
+	// 幂等：重复标记同一条消息不会产生第二条回执（唯一索引仲裁）。
+	// 只认内部凭证 —— 调用方是 message 服务，不是终端用户。
+	MarkMessagesRead(ctx context.Context, in *MarkMessagesReadRequest, opts ...grpc.CallOption) (*MarkMessagesReadReply, error)
+	// ListReadReceipts 列读了某条消息的成员。
+	//
+	// 只认内部凭证 —— 给 message 服务的 GetReadReceipts 用。
+	ListReadReceipts(ctx context.Context, in *ListReadReceiptsRequest, opts ...grpc.CallOption) (*ListReadReceiptsReply, error)
+	// ListReadMessageIDs 列某成员在某会话里读过的消息 id。
+	//
+	// 给 message 服务组装消息列表的 read 标记用 —— 一次拿回这个成员在这段
+	// 会话里读过的全部消息 id，列表渲染时按 id 查表，不用每条消息问一次。
+	//
+	// 只认内部凭证。
+	ListReadMessageIDs(ctx context.Context, in *ListReadMessageIDsRequest, opts ...grpc.CallOption) (*ListReadMessageIDsReply, error)
 }
 
 type conversationClient struct {
@@ -321,6 +343,36 @@ func (c *conversationClient) ListUserConversations(ctx context.Context, in *List
 	return out, nil
 }
 
+func (c *conversationClient) MarkMessagesRead(ctx context.Context, in *MarkMessagesReadRequest, opts ...grpc.CallOption) (*MarkMessagesReadReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MarkMessagesReadReply)
+	err := c.cc.Invoke(ctx, Conversation_MarkMessagesRead_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conversationClient) ListReadReceipts(ctx context.Context, in *ListReadReceiptsRequest, opts ...grpc.CallOption) (*ListReadReceiptsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListReadReceiptsReply)
+	err := c.cc.Invoke(ctx, Conversation_ListReadReceipts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conversationClient) ListReadMessageIDs(ctx context.Context, in *ListReadMessageIDsRequest, opts ...grpc.CallOption) (*ListReadMessageIDsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListReadMessageIDsReply)
+	err := c.cc.Invoke(ctx, Conversation_ListReadMessageIDs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConversationServer is the server API for Conversation service.
 // All implementations must embed UnimplementedConversationServer
 // for forward compatibility.
@@ -391,6 +443,25 @@ type ConversationServer interface {
 	// ListUserConversations 列某个用户参与的所有会话 id（不校验调用方身份，只认内部凭证）。
 	// ws-gateway 用它找「用户的同伴在哪些会话里」以便上线通知。跟 ListConversations 的区别：那个要用户 JWT 且返回详情。
 	ListUserConversations(context.Context, *ListUserConversationsRequest) (*ListUserConversationsReply, error)
+	// MarkMessagesRead 记录「某成员读到了某条消息」的回执。
+	//
+	// 回执存在 conversation 服务而不是 message 服务 —— 「谁读了」是会话成员关系，
+	// 不是消息属性。message 服务通过它把已读回执落库。
+	//
+	// 幂等：重复标记同一条消息不会产生第二条回执（唯一索引仲裁）。
+	// 只认内部凭证 —— 调用方是 message 服务，不是终端用户。
+	MarkMessagesRead(context.Context, *MarkMessagesReadRequest) (*MarkMessagesReadReply, error)
+	// ListReadReceipts 列读了某条消息的成员。
+	//
+	// 只认内部凭证 —— 给 message 服务的 GetReadReceipts 用。
+	ListReadReceipts(context.Context, *ListReadReceiptsRequest) (*ListReadReceiptsReply, error)
+	// ListReadMessageIDs 列某成员在某会话里读过的消息 id。
+	//
+	// 给 message 服务组装消息列表的 read 标记用 —— 一次拿回这个成员在这段
+	// 会话里读过的全部消息 id，列表渲染时按 id 查表，不用每条消息问一次。
+	//
+	// 只认内部凭证。
+	ListReadMessageIDs(context.Context, *ListReadMessageIDsRequest) (*ListReadMessageIDsReply, error)
 	mustEmbedUnimplementedConversationServer()
 }
 
@@ -460,6 +531,15 @@ func (UnimplementedConversationServer) ListConversationMembers(context.Context, 
 }
 func (UnimplementedConversationServer) ListUserConversations(context.Context, *ListUserConversationsRequest) (*ListUserConversationsReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListUserConversations not implemented")
+}
+func (UnimplementedConversationServer) MarkMessagesRead(context.Context, *MarkMessagesReadRequest) (*MarkMessagesReadReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method MarkMessagesRead not implemented")
+}
+func (UnimplementedConversationServer) ListReadReceipts(context.Context, *ListReadReceiptsRequest) (*ListReadReceiptsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListReadReceipts not implemented")
+}
+func (UnimplementedConversationServer) ListReadMessageIDs(context.Context, *ListReadMessageIDsRequest) (*ListReadMessageIDsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListReadMessageIDs not implemented")
 }
 func (UnimplementedConversationServer) mustEmbedUnimplementedConversationServer() {}
 func (UnimplementedConversationServer) testEmbeddedByValue()                      {}
@@ -842,6 +922,60 @@ func _Conversation_ListUserConversations_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Conversation_MarkMessagesRead_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MarkMessagesReadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConversationServer).MarkMessagesRead(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Conversation_MarkMessagesRead_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConversationServer).MarkMessagesRead(ctx, req.(*MarkMessagesReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Conversation_ListReadReceipts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListReadReceiptsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConversationServer).ListReadReceipts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Conversation_ListReadReceipts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConversationServer).ListReadReceipts(ctx, req.(*ListReadReceiptsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Conversation_ListReadMessageIDs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListReadMessageIDsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConversationServer).ListReadMessageIDs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Conversation_ListReadMessageIDs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConversationServer).ListReadMessageIDs(ctx, req.(*ListReadMessageIDsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Conversation_ServiceDesc is the grpc.ServiceDesc for Conversation service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -928,6 +1062,18 @@ var Conversation_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListUserConversations",
 			Handler:    _Conversation_ListUserConversations_Handler,
+		},
+		{
+			MethodName: "MarkMessagesRead",
+			Handler:    _Conversation_MarkMessagesRead_Handler,
+		},
+		{
+			MethodName: "ListReadReceipts",
+			Handler:    _Conversation_ListReadReceipts_Handler,
+		},
+		{
+			MethodName: "ListReadMessageIDs",
+			Handler:    _Conversation_ListReadMessageIDs_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

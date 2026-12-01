@@ -24,6 +24,7 @@ var ProviderSet = wire.NewSet(
 	NewData, NewRedisCmdable, NewMessageRepo, NewMessagePublisher,
 	NewRemoteConversationClient,
 	NewMembershipAdapter, NewUnreadAdapter, NewMemberListerAdapter,
+	NewReadReceiptAdapter,
 	NewHealthChecker,
 )
 

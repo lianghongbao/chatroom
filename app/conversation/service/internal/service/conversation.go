@@ -14,11 +14,16 @@ type ConversationService struct {
 	pb.UnimplementedConversationServer
 
 	uc *biz.ConversationUsecase
+	// receipts 已读回执用例。为 nil 时回执端点返参数错误 ——
+	// 回执是独立能力，不该让整个会话服务起不来。
+	receipts *biz.ReadReceiptUsecase
 }
 
-// NewConversationService 构造 ConversationService。uc 是会话用例。
-func NewConversationService(uc *biz.ConversationUsecase) *ConversationService {
-	return &ConversationService{uc: uc}
+// NewConversationService 构造 ConversationService。
+// uc 是会话用例
+// receipts 是已读回执用例
+func NewConversationService(uc *biz.ConversationUsecase, receipts *biz.ReadReceiptUsecase) *ConversationService {
+	return &ConversationService{uc: uc, receipts: receipts}
 }
 
 // CreateConversation 创建会话。
@@ -393,6 +398,66 @@ func (s *ConversationService) ListUserConversations(ctx context.Context, req *pb
 		ids = []uint64{}
 	}
 	return &pb.ListUserConversationsReply{ConversationIds: ids}, nil
+}
+
+// MarkMessagesRead 记录已读回执（服务间内部接口）。
+// req 是标记请求。
+//
+// 只认内部凭证 —— 调用方是 message 服务，不是终端用户。
+func (s *ConversationService) MarkMessagesRead(ctx context.Context, req *pb.MarkMessagesReadRequest) (*pb.MarkMessagesReadReply, error) {
+	if req == nil || req.GetConversationId() == 0 || req.GetUpToMessageId() == 0 || req.GetUserId() == "" {
+		return nil, biz.ErrConversationInvalidArgument
+	}
+	if s.receipts == nil {
+		return nil, biz.ErrConversationInvalidArgument
+	}
+	n, err := s.receipts.MarkRead(ctx, req.GetConversationId(), req.GetUpToMessageId(), req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	return &pb.MarkMessagesReadReply{MarkedCount: n}, nil
+}
+
+// ListReadReceipts 列读了某条消息的成员（服务间内部接口）。
+// req 是查询请求。
+func (s *ConversationService) ListReadReceipts(ctx context.Context, req *pb.ListReadReceiptsRequest) (*pb.ListReadReceiptsReply, error) {
+	if req == nil || req.GetConversationId() == 0 || req.GetMessageId() == 0 {
+		return nil, biz.ErrConversationInvalidArgument
+	}
+	if s.receipts == nil {
+		return nil, biz.ErrConversationInvalidArgument
+	}
+	receipts, err := s.receipts.ListReceipts(ctx, req.GetConversationId(), req.GetMessageId())
+	if err != nil {
+		return nil, err
+	}
+	out := &pb.ListReadReceiptsReply{Receipts: make([]*pb.ReadReceipt, 0, len(receipts))}
+	for _, r := range receipts {
+		out.Receipts = append(out.Receipts, &pb.ReadReceipt{
+			UserId: r.UserID,
+			ReadAt: r.ReadAt.Unix(),
+		})
+	}
+	return out, nil
+}
+
+// ListReadMessageIDs 列某成员在某会话里读过的消息 id（服务间内部接口）。
+// req 是查询请求。
+func (s *ConversationService) ListReadMessageIDs(ctx context.Context, req *pb.ListReadMessageIDsRequest) (*pb.ListReadMessageIDsReply, error) {
+	if req == nil || req.GetConversationId() == 0 || req.GetUserId() == "" {
+		return nil, biz.ErrConversationInvalidArgument
+	}
+	if s.receipts == nil {
+		return nil, biz.ErrConversationInvalidArgument
+	}
+	ids, err := s.receipts.ListReadMessageIDs(ctx, req.GetConversationId(), req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	if ids == nil {
+		ids = []uint64{}
+	}
+	return &pb.ListReadMessageIDsReply{MessageIds: ids}, nil
 }
 
 // convertConversation 把 biz 会话转成 proto 会话信息。c 是领域模型。

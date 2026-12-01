@@ -45,6 +45,20 @@ make -C app/<服务>/service test -count=1
 > 归一化只在 repo 的写入路径做一次。绕过 repo 直接写库会写入未归一化的 key，
 > 索引就挡不住重复单聊了。
 
+## 消息状态与已读回执
+
+`messages` 表上有三个状态字段：`status`（1=正常 2=已撤回 3=已编辑）、
+`revoked_at`、`edited_at`。后两个可空 —— NULL 表示「没发生过」。
+
+已读回执在 **conversation 服务的 `read_receipts` 表**，不在 message 服务：
+「谁读了」是会话成员关系，不是消息属性。
+
+`read_receipts` 存的是**锚点行** ——「某成员读到了第 N 条消息」，
+不是逐条记录。`(conversation_id, message_id, user_id)` 上的唯一索引是
+幂等写入的仲裁者。
+
+细节见 [消息状态机](message-state.md)。
+
 ## 用户标识（uid）
 
 用户标识是**字符串 UUIDv7**，不是自增整数。

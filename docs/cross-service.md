@@ -70,9 +70,15 @@ app/friend/service/internal/data/      → type Adapter 实现它（包住 remot
 | user 服务不可达 / 未配 `internal_secret` | error | 存在性校验**放行** |
 | user 服务可达，用户真不存在 | missing 列表 | 拒掉，返回 `CONVERSATION_USER_NOT_FOUND` |
 | 批量拉资料时某一片失败 | 整体 error | 只记 warn，列表主体照常返回 |
+| conversation 服务不可达（记已读回执） | error | 只记 warn，**未读数照常清零** |
 
 user 服务的批量端点单次最多收 **200 个 id**，超出部分静默截断。调用方必须
 自己分片（`remote_user.go` 的 `batchProfiles`），否则被截断的 id 会被当成「不存在」。
+
+**已读回执是「部分降级」而不是「整体降级」** —— 未读数是角标，回执是精确记录，
+两者独立降级比强绑在一起好。记回执失败只让 `marked_count` 返 0，
+清零未读数照常执行。反过来（清未读失败但回执记成功）则整个请求返 error ——
+角标是用户直接看见的东西，不能静默失败。
 
 ## 熔断：下游不健康时快速失败
 

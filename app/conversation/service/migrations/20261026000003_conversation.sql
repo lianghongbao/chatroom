@@ -32,3 +32,27 @@ CREATE TABLE IF NOT EXISTS `conversation_members` (
     -- 故意不建外键。引用完整性靠应用层保证：成员行由 repo 在同一事务里
     -- 跟着会话一起写 / 删。
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '会话成员表';
+
+-- 已读回执表。一条记录 = "某成员读到了某条消息"。
+--
+-- 存的是**锚点**而不是逐条记录：「读到了第 50 条」意味着第 1 到第 50 条都读过了。
+-- 数据量是 O(成员数) 而不是 O(消息数 × 成员数)。
+--
+-- 放 conversation 服务而不是 message 服务：「谁读了」是会话成员关系，
+-- 不是消息属性。
+CREATE TABLE IF NOT EXISTS `read_receipts` (
+    `id`              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键, 自增',
+    `conversation_id` BIGINT UNSIGNED NOT NULL COMMENT '会话 id',
+    -- 指向 message 服务的 messages.id —— 跨服务，所以这里不建外键。
+    `message_id`      BIGINT UNSIGNED NOT NULL COMMENT '被读的消息 id',
+    `user_id`         CHAR(36) NOT NULL COMMENT '读的人 uid',
+    `read_at`         TIMESTAMP NOT NULL COMMENT '读的时间',
+    PRIMARY KEY (`id`),
+    -- 同一成员对同一条消息只留一条回执 —— 幂等写入的仲裁者。
+    -- 没有它的话，重复调用 MarkMessagesRead 会不断插新行，回执表迅速膨胀。
+    UNIQUE KEY `readreceipt_conversation_id_message_id_user_id` (`conversation_id`, `message_id`, `user_id`),
+    -- "这条消息谁读了" —— 列某条消息的回执。
+    KEY `readreceipt_conversation_id_message_id` (`conversation_id`, `message_id`),
+    -- "这个人读过哪些消息" —— 拼消息列表的 read 标记时用。
+    KEY `readreceipt_conversation_id_user_id_message_id` (`conversation_id`, `user_id`, `message_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '已读回执表';

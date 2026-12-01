@@ -110,3 +110,19 @@ storage:
   # 调大会同步影响两个地方：客户端上传前的本地校验（读的是签发凭证里
   # 返回的 max_size），以及 OSS policy 的 content-length-range。
   video_max_size: 5242880
+
+# 消息状态机：撤回 / 编辑 / 已读回执。
+#
+# 撤回和编辑都有时间窗 —— 超过窗口就拒绝，避免「撤回」变成消除证据的工具。
+# 留空或 0 时用代码里的默认值（2 分钟）。
+message_state:
+  # 撤回时间窗。从**发送时间**算起，不是从「第一次尝试撤回」算 ——
+  # 后者会让反复重试无限延长窗口。
+  revoke_window: "${MESSAGE_REVOKE_WINDOW:120s}"
+  # 编辑时间窗。同样从发送时间算起。
+  edit_window: "${MESSAGE_EDIT_WINDOW:120s}"
+  # 要不要记录已读回执。默认开着 —— 关掉的话「已读」就只剩角标了。
+  #
+  # 回执存在 conversation 服务（谁读了是成员关系），message 服务
+  # 通过内部端点跨进程写。
+  track_read_receipts: true

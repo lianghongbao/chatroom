@@ -51,6 +51,16 @@ type MessageData struct {
 	MsgType        uint8  `json:"msg_type"`
 	Content        string `json:"content"`
 	CreatedAt      int64  `json:"created_at"`
+	// Status 消息状态 1=正常 2=已撤回 3=已编辑。与 message 服务的枚举对齐。
+	//
+	// 撤回和编辑都走**同一个** message 帧广播出去 —— 客户端按
+	// message_id 找到本地那条消息，改成对应状态。单独开一个 revoke 帧
+	// 会让客户端多一套分支，消息列表里还容易漏处理。
+	Status uint8 `json:"status,omitempty"`
+	// RevokedAt 撤回时间（Unix 秒）。0 表示没撤回。
+	RevokedAt int64 `json:"revoked_at,omitempty"`
+	// EditedAt 最后编辑时间（Unix 秒）。0 表示没编辑。
+	EditedAt int64 `json:"edited_at,omitempty"`
 }
 
 // OnlineData 在线状态帧的载荷。

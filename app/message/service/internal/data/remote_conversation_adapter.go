@@ -3,6 +3,8 @@ package data
 import (
 	"context"
 	"errors"
+
+	"chatroom/app/message/service/internal/biz"
 )
 
 // errNoRemoteConversation 没有可用的下游 conversation 服务。
@@ -144,4 +146,45 @@ func (a *UserConversationListerAdapter) ListUserConversations(ctx context.Contex
 		return nil, errNoRemoteConversation
 	}
 	return a.cli.ListUserConversations(ctx, userID)
+}
+
+// ReadReceiptAdapter 把 RemoteConversationClient 适配成 biz.ReadReceiptRecorder。
+type ReadReceiptAdapter struct {
+	cli RemoteConversationClient
+}
+
+// NewReadReceiptAdapter 构造 ReadReceiptAdapter。cli 是下游客户端。
+func NewReadReceiptAdapter(cli RemoteConversationClient) *ReadReceiptAdapter {
+	return &ReadReceiptAdapter{cli: cli}
+}
+
+// MarkRead 记录「某成员读到了某条消息」，返回新增的回执条数。
+// conversationID 会话 ID
+// upToMessageID 读到哪条为止（含）
+// userID 读的人 uid
+func (a *ReadReceiptAdapter) MarkRead(ctx context.Context, conversationID, upToMessageID uint64, userID string) (uint32, error) {
+	if a == nil || a.cli == nil {
+		return 0, errNoRemoteConversation
+	}
+	return a.cli.MarkRead(ctx, conversationID, upToMessageID, userID)
+}
+
+// ListReadMessageIDs 列某成员在某会话里读过的消息 id。
+// conversationID 会话 ID
+// userID 用户 id
+func (a *ReadReceiptAdapter) ListReadMessageIDs(ctx context.Context, conversationID uint64, userID string) ([]uint64, error) {
+	if a == nil || a.cli == nil {
+		return nil, errNoRemoteConversation
+	}
+	return a.cli.ListReadMessageIDs(ctx, conversationID, userID)
+}
+
+// ListReceipts 列读了某条消息的成员。
+// conversationID 会话 ID
+// messageID 消息 id
+func (a *ReadReceiptAdapter) ListReceipts(ctx context.Context, conversationID, messageID uint64) ([]biz.ReadReceipt, error) {
+	if a == nil || a.cli == nil {
+		return nil, errNoRemoteConversation
+	}
+	return a.cli.ListReceipts(ctx, conversationID, messageID)
 }

@@ -20,7 +20,7 @@ import (
 )
 
 // ProviderSet conversation 服务的 data 层 providers。
-var ProviderSet = wire.NewSet(NewData, NewRedisCmdable, NewRedisClient, NewConversationRepo, NewConversationAdapter, NewRemoteUserClient, NewMemberInvalidationPublisher, NewHealthChecker)
+var ProviderSet = wire.NewSet(NewData, NewRedisCmdable, NewRedisClient, NewConversationRepo, NewConversationAdapter, NewRemoteUserClient, NewMemberInvalidationPublisher, NewReadReceiptRepo, NewHealthChecker)
 
 // NewRedisCmdable 暴露共享的 redis.Cmdable。
 // d 是 data 客户端。

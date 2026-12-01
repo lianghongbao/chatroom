@@ -9,6 +9,11 @@ CREATE TABLE IF NOT EXISTS `messages` (
     `type`            TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '消息类型 1=文本 2=图片',
     `content`         TEXT NOT NULL COMMENT '消息内容/图片 URL',
     `created_at`      TIMESTAMP NOT NULL COMMENT '发送时间',
+    -- 消息状态 1=正常 2=已撤回 3=已编辑。
+    `status`          TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '消息状态 1=正常 2=已撤回 3=已编辑',
+    -- 撤回时间 / 最后编辑时间。可空 —— NULL 表示「没发生过」。
+    `revoked_at`      TIMESTAMP NULL DEFAULT NULL COMMENT '撤回时间, 未撤回为 NULL',
+    `edited_at`       TIMESTAMP NULL DEFAULT NULL COMMENT '最后编辑时间, 未编辑为 NULL',
     PRIMARY KEY (`id`),
     -- 历史消息的主查询路径：某会话的消息按 id 倒序。
     -- id 是主键，InnoDB 会把它挂在二级索引末尾，所以这个索引天然覆盖

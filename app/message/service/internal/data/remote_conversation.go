@@ -7,6 +7,7 @@ import (
 	"time"
 
 	conversationv1 "chatroom/api/conversation/service/v1"
+	"chatroom/app/message/service/internal/biz"
 	"chatroom/app/message/service/internal/conf"
 	"chatroom/pkg/breaker"
 	"chatroom/pkg/observability"
@@ -39,6 +40,12 @@ type RemoteConversationClient interface {
 	ListConversationMembers(ctx context.Context, conversationID uint64) ([]string, error)
 	// ListUserConversations 列某用户参与的所有会话 id（不校验调用方身份）。userID 是用户 ID。
 	ListUserConversations(ctx context.Context, userID string) ([]uint64, error)
+	// MarkRead 记录已读回执（跨服务 conversation 服务）。返回新增的回执条数。
+	MarkRead(ctx context.Context, conversationID, upToMessageID uint64, userID string) (uint32, error)
+	// ListReadMessageIDs 列某成员在某会话里读过的消息 id（跨服务 conversation 服务）。
+	ListReadMessageIDs(ctx context.Context, conversationID uint64, userID string) ([]uint64, error)
+	// ListReceipts 列读了某条消息的成员（跨服务 conversation 服务）。
+	ListReceipts(ctx context.Context, conversationID, messageID uint64) ([]biz.ReadReceipt, error)
 }
 
 // UpdateUnreadBatch 批量增减多个成员的会话级未读数。conversationID 是会话 ID，
@@ -219,6 +226,62 @@ func (c *remoteConversationGRPCClient) ListUserConversations(ctx context.Context
 	return reply.GetConversationIds(), nil
 }
 
+// MarkRead 记录已读回执。conversationID 会话 id，upToMessageID 读到哪条为止（含），userID 读的人。
+// 只对内部服务开放。
+func (c *remoteConversationGRPCClient) MarkRead(ctx context.Context, conversationID, upToMessageID uint64, userID string) (uint32, error) {
+	if c.internalSecret == "" {
+		return 0, errNoRemoteSecret
+	}
+	reply, err := c.cli.MarkMessagesRead(ctx, &conversationv1.MarkMessagesReadRequest{
+		ConversationId: conversationID,
+		UpToMessageId:  upToMessageID,
+		UserId:         userID,
+	})
+	if err != nil {
+		return 0, err
+	}
+	return reply.GetMarkedCount(), nil
+}
+
+// ListReadMessageIDs 列某成员在某会话里读过的消息 id。conversationID 会话 id，userID 用户 id。
+// 只对内部服务开放。
+func (c *remoteConversationGRPCClient) ListReadMessageIDs(ctx context.Context, conversationID uint64, userID string) ([]uint64, error) {
+	if c.internalSecret == "" {
+		return nil, errNoRemoteSecret
+	}
+	reply, err := c.cli.ListReadMessageIDs(ctx, &conversationv1.ListReadMessageIDsRequest{
+		ConversationId: conversationID,
+		UserId:         userID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return reply.GetMessageIds(), nil
+}
+
+// ListReceipts 列读了某条消息的成员。conversationID 会话 id，messageID 消息 id。
+// 只对内部服务开放。
+func (c *remoteConversationGRPCClient) ListReceipts(ctx context.Context, conversationID, messageID uint64) ([]biz.ReadReceipt, error) {
+	if c.internalSecret == "" {
+		return nil, errNoRemoteSecret
+	}
+	reply, err := c.cli.ListReadReceipts(ctx, &conversationv1.ListReadReceiptsRequest{
+		ConversationId: conversationID,
+		MessageId:      messageID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]biz.ReadReceipt, 0, len(reply.GetReceipts()))
+	for _, r := range reply.GetReceipts() {
+		out = append(out, biz.ReadReceipt{
+			UserID: r.GetUserId(),
+			ReadAt: time.Unix(r.GetReadAt(), 0),
+		})
+	}
+	return out, nil
+}
+
 // internalForwarding 把服务间内部凭证注入出站 metadata 的 X-Internal-Token 头。secret 是内部凭证。
 func internalForwarding(secret string) middleware.Middleware {
 	return func(handler middleware.Handler) middleware.Handler {
@@ -266,5 +329,17 @@ func (noopRemoteConversationClient) ListConversationMembers(context.Context, uin
 }
 
 func (noopRemoteConversationClient) ListUserConversations(context.Context, string) ([]uint64, error) {
+	return nil, errNoRemoteConversation
+}
+
+func (noopRemoteConversationClient) MarkRead(context.Context, uint64, uint64, string) (uint32, error) {
+	return 0, errNoRemoteConversation
+}
+
+func (noopRemoteConversationClient) ListReadMessageIDs(context.Context, uint64, string) ([]uint64, error) {
+	return nil, errNoRemoteConversation
+}
+
+func (noopRemoteConversationClient) ListReceipts(context.Context, uint64, uint64) ([]biz.ReadReceipt, error) {
 	return nil, errNoRemoteConversation
 }

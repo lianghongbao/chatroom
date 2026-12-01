@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"chatroom/app/message/service/internal/biz"
 	"chatroom/app/message/service/internal/data/ent"
@@ -37,6 +38,9 @@ func toBizMessage(po *ent.Message) *biz.Message {
 		Type:           biz.MessageType(po.Type),
 		Content:        po.Content,
 		CreatedAt:      po.CreatedAt,
+		Status:         biz.MessageStatus(po.Status),
+		RevokedAt:      po.RevokedAt,
+		EditedAt:       po.EditedAt,
 	}
 }
 
@@ -114,6 +118,90 @@ func (r *messageRepo) ListSince(ctx context.Context, conversationID, sinceID uin
 	return msgs, last, more, nil
 }
 
+// GetByID 按 id 查一条消息。找不到返 (nil, nil) —— 不是错误。
+// messageID 消息 id
+func (r *messageRepo) GetByID(ctx context.Context, messageID uint64) (*biz.Message, error) {
+	po, err := r.data.db.Message.Get(ctx, messageID)
+	if err != nil {
+		if ent.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return toBizMessage(po), nil
+}
+
+// Revoke 撤回一条消息：清空 content，状态改 REVOKED，写撤回时间。
+// messageID 消息 id
+// at 撤回时间
+//
+// 条件更新：WHERE id = ? AND status != REVOKED。
+//
+// 用条件而不是无条件 UPDATE，是为了防并发 —— 两个撤回请求同时进来，
+// 只有一个能真正改到行（另一个 affected=0）。affected=0 意味着
+// 「已经被撤回了」，此时查一次现状返回。
+func (r *messageRepo) Revoke(ctx context.Context, messageID uint64, at time.Time) (*biz.Message, error) {
+	affected, err := r.data.db.Message.Update().
+		Where(message.IDEQ(messageID), message.StatusNEQ(uint8(biz.MessageStatusRevoked))).
+		SetContent("").
+		SetStatus(uint8(biz.MessageStatusRevoked)).
+		SetRevokedAt(at).
+		Save(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if affected == 0 {
+		// 没改到 —— 消息不存在，或已被撤回。
+		po, err := r.data.db.Message.Get(ctx, messageID)
+		if err != nil {
+			if ent.IsNotFound(err) {
+				return nil, biz.ErrMessageNotFound
+			}
+			return nil, err
+		}
+		return toBizMessage(po), nil
+	}
+	po, err := r.data.db.Message.Get(ctx, messageID)
+	if err != nil {
+		return nil, err
+	}
+	return toBizMessage(po), nil
+}
+
+// Edit 改一条消息的内容：写新 content，状态改 EDITED，写编辑时间。
+// messageID 消息 id
+// content 新内容
+// at 编辑时间
+//
+// 条件更新：WHERE id = ? AND status != REVOKED。
+// 撤回过的消息不能编辑 —— 跟 Revoke 一样用条件 UPDATE 防并发。
+func (r *messageRepo) Edit(ctx context.Context, messageID uint64, content string, at time.Time) (*biz.Message, error) {
+	affected, err := r.data.db.Message.Update().
+		Where(message.IDEQ(messageID), message.StatusNEQ(uint8(biz.MessageStatusRevoked))).
+		SetContent(content).
+		SetStatus(uint8(biz.MessageStatusEdited)).
+		SetEditedAt(at).
+		Save(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if affected == 0 {
+		po, err := r.data.db.Message.Get(ctx, messageID)
+		if err != nil {
+			if ent.IsNotFound(err) {
+				return nil, biz.ErrMessageNotFound
+			}
+			return nil, err
+		}
+		return toBizMessage(po), nil
+	}
+	po, err := r.data.db.Message.Get(ctx, messageID)
+	if err != nil {
+		return nil, err
+	}
+	return toBizMessage(po), nil
+}
+
 // MessagePublisher biz.MessagePublisher 的 Redis Pub/Sub 实现。
 // 每个会话一个频道，网关按会话订阅。Pub/Sub 不持久化，订阅方掉线期间的消息会丢。
 type MessagePublisher struct {
@@ -159,19 +247,34 @@ type PublishPayload struct {
 	Type           uint8  `json:"type"`
 	Content        string `json:"content"`
 	CreatedAt      int64  `json:"created_at"`
+	// Status 消息状态。网关透传给客户端，客户端据此渲染「已撤回」占位。
+	Status uint8 `json:"status,omitempty"`
+	// RevokedAt 撤回时间（Unix 秒）。0 表示没撤回。
+	RevokedAt int64 `json:"revoked_at,omitempty"`
+	// EditedAt 最后编辑时间（Unix 秒）。0 表示没编辑。
+	EditedAt int64 `json:"edited_at,omitempty"`
 }
 
 // marshalPublishPayload 把 biz.Message 折成广播体。
 // m 要广播的消息
 func marshalPublishPayload(m *biz.Message) ([]byte, error) {
-	return json.Marshal(&PublishPayload{
+	p := &PublishPayload{
 		MessageID:      m.ID,
 		ConversationID: m.ConversationID,
 		SenderID:       m.SenderID,
 		Type:           uint8(m.Type),
 		Content:        m.Content,
 		CreatedAt:      m.CreatedAt.Unix(),
-	})
+		Status:         uint8(m.Status),
+	}
+	// 零值时间不写进广播体 —— 网关那边零值就是「没有」。
+	if m.RevokedAt != nil {
+		p.RevokedAt = m.RevokedAt.Unix()
+	}
+	if m.EditedAt != nil {
+		p.EditedAt = m.EditedAt.Unix()
+	}
+	return json.Marshal(p)
 }
 
 // 编译期断言：repo 必须满足 biz 定义的接口。

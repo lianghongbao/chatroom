@@ -24,6 +24,10 @@ const (
 	InternalOpListUnread              = "/api.conversation.v1.Conversation/ListUnread"
 	InternalOpListConversationMembers = "/api.conversation.v1.Conversation/ListConversationMembers"
 	InternalOpListUserConversations   = "/api.conversation.v1.Conversation/ListUserConversations"
+	// 已读回执。message 服务跨进程调用，不对终端用户开放。
+	InternalOpMarkMessagesRead      = "/api.conversation.v1.Conversation/MarkMessagesRead"
+	InternalOpListReadReceipts      = "/api.conversation.v1.Conversation/ListReadReceipts"
+	InternalOpListReadMessageIDs    = "/api.conversation.v1.Conversation/ListReadMessageIDs"
 )
 
 // InternalOps 该域全部内部端点列表。
@@ -37,6 +41,9 @@ func InternalOps() []string {
 		InternalOpListUnread,
 		InternalOpListConversationMembers,
 		InternalOpListUserConversations,
+		InternalOpMarkMessagesRead,
+		InternalOpListReadReceipts,
+		InternalOpListReadMessageIDs,
 	}
 }
 

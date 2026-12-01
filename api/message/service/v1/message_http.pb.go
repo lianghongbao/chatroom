@@ -17,15 +17,28 @@ var _ = new(context.Context)
 
 const _ = http.SupportPackageIsVersion3
 
+const OperationMessageEditMessage = "/api.message.v1.Message/EditMessage"
 const OperationMessageGetImageUploadToken = "/api.message.v1.Message/GetImageUploadToken"
+const OperationMessageGetReadReceipts = "/api.message.v1.Message/GetReadReceipts"
 const OperationMessageGetUnreadCount = "/api.message.v1.Message/GetUnreadCount"
 const OperationMessageGetVideoUploadToken = "/api.message.v1.Message/GetVideoUploadToken"
 const OperationMessageListMessages = "/api.message.v1.Message/ListMessages"
 const OperationMessageListMessagesSince = "/api.message.v1.Message/ListMessagesSince"
+const OperationMessageMarkMessagesRead = "/api.message.v1.Message/MarkMessagesRead"
 const OperationMessageMarkRead = "/api.message.v1.Message/MarkRead"
+const OperationMessageRevokeMessage = "/api.message.v1.Message/RevokeMessage"
 const OperationMessageSendMessage = "/api.message.v1.Message/SendMessage"
 
 type MessageHTTPServer interface {
+	// EditMessage EditMessage 编辑一条消息的内容。
+	//
+	// 只有发送者能编辑自己的消息，且只能在时间窗内编辑（默认 2 分钟）。
+	// 只有文本消息能编辑 —— 图片 / 表情 / 视频的 content 是 URL 或表情字符，
+	// 改了就对不上 OSS 上传时签的凭证校验。
+	//
+	// 编辑是**覆盖**不是追加：content 直接替换。编辑后仍可继续编辑（每次都刷新时间戳），
+	// 但不能编辑已撤回的消息。
+	EditMessage(context.Context, *EditMessageRequest) (*EditMessageReply, error)
 	// GetImageUploadToken GetImageUploadToken 签发聊天图片的直传凭证。
 	//
 	// 客户端拿到表单字段后**直接 POST multipart/form-data 到 OSS**，
@@ -41,6 +54,11 @@ type MessageHTTPServer interface {
 	// key 前缀由服务端按当前 uid 拼，客户端改不了 —— 拿着临时凭证也越不出
 	// 自己的目录。
 	GetImageUploadToken(context.Context, *GetImageUploadTokenRequest) (*GetImageUploadTokenReply, error)
+	// GetReadReceipts GetReadReceipts 查一条消息的已读回执。
+	//
+	// 返回读了这条消息的成员列表（uid + 读的时间）。
+	// 只有会话成员能查 —— 别人不能通过这个端点探测「谁看了这条消息」。
+	GetReadReceipts(context.Context, *GetReadReceiptsRequest) (*GetReadReceiptsReply, error)
 	// GetUnreadCount GetUnreadCount 查会话级未读数。不传 conversation_id 时返回所有会话的未读总数（角标用）。
 	GetUnreadCount(context.Context, *GetUnreadCountRequest) (*GetUnreadCountReply, error)
 	// GetVideoUploadToken GetVideoUploadToken 签发聊天视频的直传凭证。
@@ -62,8 +80,27 @@ type MessageHTTPServer interface {
 	// 断线重连补消息用。跟 ListMessages 方向相反 —— 一个往前翻历史，一个往后补增量。
 	// since_id = 0 表示从头拉。
 	ListMessagesSince(context.Context, *ListMessagesSinceRequest) (*ListMessagesSinceReply, error)
+	// MarkMessagesRead MarkMessagesRead 标记一批消息已读。
+	//
+	// 与 MarkRead 的区别：MarkRead 清的是**会话级计数器**（未读数），
+	// 这个端点记录的是**逐条**的已读回执（谁在什么时候读了哪几条）。
+	//
+	// up_to_message_id 是「读到哪条为止」—— 语义跟消息 id 单调递增对齐，
+	// 客户端把当前看到的最后一条消息 id 传上来即可，不必逐条列举。
+	//
+	// 已读回执由 conversation 服务存 —— 「谁读了」是会话成员关系，不是消息属性。
+	MarkMessagesRead(context.Context, *MarkMessagesReadRequest) (*MarkMessagesReadReply, error)
 	// MarkRead MarkRead 清零某个会话的未读数。只清调用方自己的。
 	MarkRead(context.Context, *MarkReadRequest) (*MarkReadReply, error)
+	// RevokeMessage RevokeMessage 撤回一条消息。
+	//
+	// 只有发送者能撤回自己的消息，且只能在时间窗内撤回（默认 2 分钟）。
+	// 撤回后消息**仍���在库里**，只是内容被清空、状态改成 REVOKED ——
+	// 「这条消息存在过，但已被撤回」这个事实本身要保留（不然对方看到消息凭空消失，
+	// 不知道是撤回还是丢消息）。
+	//
+	// 幂等：撤回一条已撤回的消息返 MESSAGE_REVOKED，不报错。
+	RevokeMessage(context.Context, *RevokeMessageRequest) (*RevokeMessageReply, error)
 	// SendMessage SendMessage 发消息。落库后广播。
 	// 调用方必须是会话成员（由 conversation 服务判定）。落库成功后才广播。
 	SendMessage(context.Context, *SendMessageRequest) (*SendMessageReply, error)
@@ -78,6 +115,10 @@ func RegisterMessageHTTPServer(s *http.Server, srv MessageHTTPServer) {
 	r.Handle("POST", "/api/message/image/upload_token", _Message_GetImageUploadToken0_HTTP_Handler(srv))
 	r.Handle("POST", "/api/message/video/upload_token", _Message_GetVideoUploadToken0_HTTP_Handler(srv))
 	r.Handle("GET", "/api/message/unread", _Message_GetUnreadCount0_HTTP_Handler(srv))
+	r.Handle("POST", "/api/message/revoke", _Message_RevokeMessage0_HTTP_Handler(srv))
+	r.Handle("POST", "/api/message/edit", _Message_EditMessage0_HTTP_Handler(srv))
+	r.Handle("POST", "/api/message/read_receipts", _Message_MarkMessagesRead0_HTTP_Handler(srv))
+	r.Handle("GET", "/api/message/read_receipts", _Message_GetReadReceipts0_HTTP_Handler(srv))
 }
 
 func _Message_SendMessage0_HTTP_Handler(srv MessageHTTPServer) func(ctx http.Context) error {
@@ -213,7 +254,92 @@ func _Message_GetUnreadCount0_HTTP_Handler(srv MessageHTTPServer) func(ctx http.
 	}
 }
 
+func _Message_RevokeMessage0_HTTP_Handler(srv MessageHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in RevokeMessageRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationMessageRevokeMessage)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.RevokeMessage(ctx, req.(*RevokeMessageRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*RevokeMessageReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _Message_EditMessage0_HTTP_Handler(srv MessageHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in EditMessageRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationMessageEditMessage)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.EditMessage(ctx, req.(*EditMessageRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*EditMessageReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _Message_MarkMessagesRead0_HTTP_Handler(srv MessageHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in MarkMessagesReadRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationMessageMarkMessagesRead)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.MarkMessagesRead(ctx, req.(*MarkMessagesReadRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*MarkMessagesReadReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _Message_GetReadReceipts0_HTTP_Handler(srv MessageHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in GetReadReceiptsRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationMessageGetReadReceipts)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.GetReadReceipts(ctx, req.(*GetReadReceiptsRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*GetReadReceiptsReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type MessageHTTPClient interface {
+	// EditMessage EditMessage 编辑一条消息的内容。
+	//
+	// 只有发送者能编辑自己的消息，且只能在时间窗内编辑（默认 2 分钟）。
+	// 只有文本消息能编辑 —— 图片 / 表情 / 视频的 content 是 URL 或表情字符，
+	// 改了就对不上 OSS 上传时签的凭证校验。
+	//
+	// 编辑是**覆盖**不是追加：content 直接替换。编辑后仍可继续编辑（每次都刷新时间戳），
+	// 但不能编辑已撤回的消息。
+	EditMessage(ctx context.Context, req *EditMessageRequest, opts ...http.CallOption) (rsp *EditMessageReply, err error)
 	// GetImageUploadToken GetImageUploadToken 签发聊天图片的直传凭证。
 	//
 	// 客户端拿到表单字段后**直接 POST multipart/form-data 到 OSS**，
@@ -229,6 +355,11 @@ type MessageHTTPClient interface {
 	// key 前缀由服务端按当前 uid 拼，客户端改不了 —— 拿着临时凭证也越不出
 	// 自己的目录。
 	GetImageUploadToken(ctx context.Context, req *GetImageUploadTokenRequest, opts ...http.CallOption) (rsp *GetImageUploadTokenReply, err error)
+	// GetReadReceipts GetReadReceipts 查一条消息的已读回执。
+	//
+	// 返回读了这条消息的成员列表（uid + 读的时间）。
+	// 只有会话成员能查 —— 别人不能通过这个端点探测「谁看了这条消息」。
+	GetReadReceipts(ctx context.Context, req *GetReadReceiptsRequest, opts ...http.CallOption) (rsp *GetReadReceiptsReply, err error)
 	// GetUnreadCount GetUnreadCount 查会话级未读数。不传 conversation_id 时返回所有会话的未读总数（角标用）。
 	GetUnreadCount(ctx context.Context, req *GetUnreadCountRequest, opts ...http.CallOption) (rsp *GetUnreadCountReply, err error)
 	// GetVideoUploadToken GetVideoUploadToken 签发聊天视频的直传凭证。
@@ -250,8 +381,27 @@ type MessageHTTPClient interface {
 	// 断线重连补消息用。跟 ListMessages 方向相反 —— 一个往前翻历史，一个往后补增量。
 	// since_id = 0 表示从头拉。
 	ListMessagesSince(ctx context.Context, req *ListMessagesSinceRequest, opts ...http.CallOption) (rsp *ListMessagesSinceReply, err error)
+	// MarkMessagesRead MarkMessagesRead 标记一批消息已读。
+	//
+	// 与 MarkRead 的区别：MarkRead 清的是**会话级计数器**（未读数），
+	// 这个端点记录的是**逐条**的已读回执（谁在什么时候读了哪几条）。
+	//
+	// up_to_message_id 是「读到哪条为止」—— 语义跟消息 id 单调递增对齐，
+	// 客户端把当前看到的最后一条消息 id 传上来即可，不必逐条列举。
+	//
+	// 已读回执由 conversation 服务存 —— 「谁读了」是会话成员关系，不是消息属性。
+	MarkMessagesRead(ctx context.Context, req *MarkMessagesReadRequest, opts ...http.CallOption) (rsp *MarkMessagesReadReply, err error)
 	// MarkRead MarkRead 清零某个会话的未读数。只清调用方自己的。
 	MarkRead(ctx context.Context, req *MarkReadRequest, opts ...http.CallOption) (rsp *MarkReadReply, err error)
+	// RevokeMessage RevokeMessage 撤回一条消息。
+	//
+	// 只有发送者能撤回自己的消息，且只能在时间窗内撤回（默认 2 分钟）。
+	// 撤回后消息**仍���在库里**，只是内容被清空、状态改成 REVOKED ——
+	// 「这条消息存在过，但已被撤回」这个事实本身要保留（不然对方看到消息凭空消失，
+	// 不知道是撤回还是丢消息）。
+	//
+	// 幂等：撤回一条已撤回的消息返 MESSAGE_REVOKED，不报错。
+	RevokeMessage(ctx context.Context, req *RevokeMessageRequest, opts ...http.CallOption) (rsp *RevokeMessageReply, err error)
 	// SendMessage SendMessage 发消息。落库后广播。
 	// 调用方必须是会话成员（由 conversation 服务判定）。落库成功后才广播。
 	SendMessage(ctx context.Context, req *SendMessageRequest, opts ...http.CallOption) (rsp *SendMessageReply, err error)
@@ -263,6 +413,31 @@ type MessageHTTPClientImpl struct {
 
 func NewMessageHTTPClient(client *http.Client) MessageHTTPClient {
 	return &MessageHTTPClientImpl{client}
+}
+
+// EditMessage EditMessage 编辑一条消息的内容。
+//
+// 只有发送者能编辑自己的消息，且只能在时间窗内编辑（默认 2 分钟）。
+// 只有文本消息能编辑 —— 图片 / 表情 / 视频的 content 是 URL 或表情字符，
+// 改了就对不上 OSS 上传时签的凭证校验。
+//
+// 编辑是**覆盖**不是追加：content 直接替换。编辑后仍可继续编辑（每次都刷新时间戳），
+// 但不能编辑已撤回的消息。
+func (c *MessageHTTPClientImpl) EditMessage(ctx context.Context, in *EditMessageRequest, opts ...http.CallOption) (*EditMessageReply, error) {
+	var out EditMessageReply
+	pattern := "/api/message/edit"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationMessageEditMessage),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // GetImageUploadToken GetImageUploadToken 签发聊天图片的直传凭证。
@@ -290,6 +465,26 @@ func (c *MessageHTTPClientImpl) GetImageUploadToken(ctx context.Context, in *Get
 		http.PathTemplate(pattern),
 	}, opts...)
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetReadReceipts GetReadReceipts 查一条消息的已读回执。
+//
+// 返回读了这条消息的成员列表（uid + 读的时间）。
+// 只有会话成员能查 —— 别人不能通过这个端点探测「谁看了这条消息」。
+func (c *MessageHTTPClientImpl) GetReadReceipts(ctx context.Context, in *GetReadReceiptsRequest, opts ...http.CallOption) (*GetReadReceiptsReply, error) {
+	var out GetReadReceiptsReply
+	pattern := "/api/message/read_receipts"
+	path := http.BuildPath(pattern, in, http.WithQueryParams())
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.Operation(OperationMessageGetReadReceipts),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -378,6 +573,32 @@ func (c *MessageHTTPClientImpl) ListMessagesSince(ctx context.Context, in *ListM
 	return &out, nil
 }
 
+// MarkMessagesRead MarkMessagesRead 标记一批消息已读。
+//
+// 与 MarkRead 的区别：MarkRead 清的是**会话级计数器**（未读数），
+// 这个端点记录的是**逐条**的已读回执（谁在什么时候读了哪几条）。
+//
+// up_to_message_id 是「读到哪条为止」—— 语义跟消息 id 单调递增对齐，
+// 客户端把当前看到的最后一条消息 id 传上来即可，不必逐条列举。
+//
+// 已读回执由 conversation 服务存 —— 「谁读了」是会话成员关系，不是消息属性。
+func (c *MessageHTTPClientImpl) MarkMessagesRead(ctx context.Context, in *MarkMessagesReadRequest, opts ...http.CallOption) (*MarkMessagesReadReply, error) {
+	var out MarkMessagesReadReply
+	pattern := "/api/message/read_receipts"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationMessageMarkMessagesRead),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // MarkRead MarkRead 清零某个会话的未读数。只清调用方自己的。
 func (c *MessageHTTPClientImpl) MarkRead(ctx context.Context, in *MarkReadRequest, opts ...http.CallOption) (*MarkReadReply, error) {
 	var out MarkReadReply
@@ -387,6 +608,31 @@ func (c *MessageHTTPClientImpl) MarkRead(ctx context.Context, in *MarkReadReques
 		http.Accept("application/protojson"),
 		http.ContentType("application/protojson"),
 		http.Operation(OperationMessageMarkRead),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RevokeMessage RevokeMessage 撤回一条消息。
+//
+// 只有发送者能撤回自己的消息，且只能在时间窗内撤回（默认 2 分钟）。
+// 撤回后消息**仍���在库里**，只是内容被清空、状态改成 REVOKED ——
+// 「这条消息存在过，但已被撤回」这个事实本身要保留（不然对方看到消息凭空消失，
+// 不知道是撤回还是丢消息）。
+//
+// 幂等：撤回一条已撤回的消息返 MESSAGE_REVOKED，不报错。
+func (c *MessageHTTPClientImpl) RevokeMessage(ctx context.Context, in *RevokeMessageRequest, opts ...http.CallOption) (*RevokeMessageReply, error) {
+	var out RevokeMessageReply
+	pattern := "/api/message/revoke"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationMessageRevokeMessage),
 		http.PathTemplate(pattern),
 	}, opts...)
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)

@@ -39,7 +39,7 @@ func wireApp(*conf.Bootstrap, *conf.Registry, *slog.Logger) (*kratos.App, func()
 		// 把本服务的 registry.nacos 段翻译成 pkg/nacos.Options。
 		conf.NacosOptions,
 		// 把 *conf.Bootstrap 的子字段暴露为独立 provider。
-		wire.FieldsOf(new(*conf.Bootstrap), "Server", "Data", "Auth", "Observability", "Storage"),
+		wire.FieldsOf(new(*conf.Bootstrap), "Server", "Data", "Auth", "Observability", "Storage", "MessageState"),
 		// 观测能力：conf.Observability → observability.Config → *observability.Provider。
 		obs.NewConfig,
 		pkgobs.NewPromRegistry,
@@ -54,6 +54,10 @@ func wireApp(*conf.Bootstrap, *conf.Registry, *slog.Logger) (*kratos.App, func()
 		wire.Bind(new(biz.ConversationMembershipChecker), new(*data.MembershipAdapter)),
 		wire.Bind(new(biz.UnreadCounter), new(*data.UnreadAdapter)),
 		wire.Bind(new(biz.ConversationMemberLister), new(*data.MemberListerAdapter)),
+		// 已读回执读写在 conversation 服务 —— 折成 biz 侧的窄接口。
+		wire.Bind(new(biz.ReadReceiptRecorder), new(*data.ReadReceiptAdapter)),
+		// 消息状态机的时间窗：conf.MessageState → biz.StateOptions。
+		biz.NewStateOptions,
 		// data.MessagePublisher 实现 biz.MessagePublisher。
 		wire.Bind(new(biz.MessagePublisher), new(*data.MessagePublisher)),
 		newApp,

@@ -213,7 +213,7 @@ func newService(repo *fakeConvRepo) *ConversationService {
 // newServiceWithProfiles 同 newService，但自带一份资料替身。
 func newServiceWithProfiles(repo *fakeConvRepo, profiles biz.ConversationProfileFetcher) *ConversationService {
 	uc := biz.NewConversationUsecase(repo, profiles, fakeConvExistence{}, nil, biz.StorageOptions{}, nil)
-	return NewConversationService(uc)
+	return NewConversationService(uc, nil)
 }
 
 const convTestSecret = "test-secret-32-bytes-long-xxxxxx"

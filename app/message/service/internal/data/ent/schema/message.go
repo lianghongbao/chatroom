@@ -11,7 +11,12 @@ import (
 )
 
 // 消息表。对应 PRD §5.5。
-// 一条记录 = 一条消息。消息不可编辑、不可删除 —— 要撤回也得留痕。
+// 一条记录 = 一条消息。
+//
+// 消息**不删除** —— 撤回也只是清空内容 + 改状态，记录留着。
+// 「这条消息存在过，但已被撤回」这个事实本身要保留：
+// 对方看到消息凭空消失会分不清是撤回还是丢消息。
+//
 // 不建外键：conversation_id 指向的会话可能已解散，消息保留着（历史可查）。
 type Message struct {
 	ent.Schema
@@ -37,8 +42,22 @@ func (Message) Fields() []ent.Field {
 		// 视频消息存视频 URL。
 		//
 		// TEXT 而不是 VARCHAR —— 聊天内容长度不可控，而且不会拿它做等值查询。
+		//
+		// 撤回后被清空 —— 撤回的事实靠 status + revoked_at 保留，
+		// 原内容不留存。
 		field.String("content").Comment("消息内容/图片 URL/视频 URL"),
 		field.Time("created_at").Immutable().Default(time.Now).Comment("发送时间"),
+		// 消息状态 1=正常 2=已撤回 3=已编辑
+		//
+		// 缺省 1 —— 老消息（这张表加字段之前落库的）都是正常状态。
+		field.Uint8("status").Default(1).Comment("消息状态 1=正常 2=已撤回 3=已编辑"),
+		// 撤回时间。没撤回过是 NULL。
+		//
+		// Optional + Nillable —— 不用零值时间戳占位，
+		// 「没撤回过」和「1970 年撤回过」是两回事。
+		field.Time("revoked_at").Optional().Nillable().Comment("撤回时间, 未撤回为 NULL"),
+		// 最后一次编辑时间。没编辑过是 NULL。
+		field.Time("edited_at").Optional().Nillable().Comment("最后编辑时间, 未编辑为 NULL"),
 	}
 }
 

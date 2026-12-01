@@ -76,10 +76,42 @@ var (
 			},
 		},
 	}
+	// ReadReceiptsColumns holds the columns for the "read_receipts" table.
+	ReadReceiptsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUint64, Increment: true, Comment: "主键, 自增"},
+		{Name: "conversation_id", Type: field.TypeUint64, Comment: "会话 id"},
+		{Name: "message_id", Type: field.TypeUint64, Comment: "被读的消息 id"},
+		{Name: "user_id", Type: field.TypeString, Size: 36, Comment: "读的人 uid"},
+		{Name: "read_at", Type: field.TypeTime, Comment: "读的时间"},
+	}
+	// ReadReceiptsTable holds the schema information for the "read_receipts" table.
+	ReadReceiptsTable = &schema.Table{
+		Name:       "read_receipts",
+		Columns:    ReadReceiptsColumns,
+		PrimaryKey: []*schema.Column{ReadReceiptsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "readreceipt_conversation_id_message_id_user_id",
+				Unique:  true,
+				Columns: []*schema.Column{ReadReceiptsColumns[1], ReadReceiptsColumns[2], ReadReceiptsColumns[3]},
+			},
+			{
+				Name:    "readreceipt_conversation_id_message_id",
+				Unique:  false,
+				Columns: []*schema.Column{ReadReceiptsColumns[1], ReadReceiptsColumns[2]},
+			},
+			{
+				Name:    "readreceipt_conversation_id_user_id_message_id",
+				Unique:  false,
+				Columns: []*schema.Column{ReadReceiptsColumns[1], ReadReceiptsColumns[3], ReadReceiptsColumns[2]},
+			},
+		},
+	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		ConversationsTable,
 		ConversationMembersTable,
+		ReadReceiptsTable,
 	}
 )
 

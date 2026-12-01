@@ -92,6 +92,62 @@ service Message {
             get: "/api/message/unread"
         };
     }
+
+    // RevokeMessage 撤回一条消息。
+    //
+    // 只有发送者能撤回自己的消息，且只能在时间窗内撤回（默认 2 分钟）。
+    // 撤回后消息**仍���在库里**，只是内容被清空、状态改成 REVOKED ——
+    // 「这条消息存在过，但已被撤回」这个事实本身要保留（不然对方看到消息凭空消失，
+    // 不知道是撤回还是丢消息）。
+    //
+    // 幂等：撤回一条已撤回的消息返 MESSAGE_REVOKED，不报错。
+    rpc RevokeMessage (RevokeMessageRequest) returns (RevokeMessageReply) {
+        option (google.api.http) = {
+            post: "/api/message/revoke"
+            body: "*"
+        };
+    }
+
+    // EditMessage 编辑一条消息的内容。
+    //
+    // 只有发送者能编辑自己的消息，且只能在时间窗内编辑（默认 2 分钟）。
+    // 只有文本消息能编辑 —— 图片 / 表情 / 视频的 content 是 URL 或表情字符，
+    // 改了就对不上 OSS 上传时签的凭证校验。
+    //
+    // 编辑是**覆盖**不是追加：content 直接替换。编辑后仍可继续编辑（每次都刷新时间戳），
+    // 但不能编辑已撤回的消息。
+    rpc EditMessage (EditMessageRequest) returns (EditMessageReply) {
+        option (google.api.http) = {
+            post: "/api/message/edit"
+            body: "*"
+        };
+    }
+
+    // MarkMessagesRead 标记一批消息已读。
+    //
+    // 与 MarkRead 的区别：MarkRead 清的是**会话级计数器**（未读数），
+    // 这个端点记录的是**逐条**的已读回执（谁在什么时候读了哪几条）。
+    //
+    // up_to_message_id 是「读到哪条为止」—— 语义跟消息 id 单调递增对齐，
+    // 客户端把当前看到的最后一条消息 id 传上来即可，不必逐条列举。
+    //
+    // 已读回执由 conversation 服务存 —— 「谁读了」是会话成员关系，不是消息属性。
+    rpc MarkMessagesRead (MarkMessagesReadRequest) returns (MarkMessagesReadReply) {
+        option (google.api.http) = {
+            post: "/api/message/read_receipts"
+            body: "*"
+        };
+    }
+
+    // GetReadReceipts 查一条消息的已读回执。
+    //
+    // 返回读了这条消息的成员列表（uid + 读的时间）。
+    // 只有会话成员能查 —— 别人不能通过这个端点探测「谁看了这条消息」。
+    rpc GetReadReceipts (GetReadReceiptsRequest) returns (GetReadReceiptsReply) {
+        option (google.api.http) = {
+            get: "/api/message/read_receipts"
+        };
+    }
 }
 
 // MessageType 消息类型。
@@ -117,6 +173,17 @@ enum MessageType {
     MESSAGE_TYPE_VIDEO = 4;
 }
 
+// MessageStatus 消息状态。
+enum MessageStatus {
+    MESSAGE_STATUS_UNSPECIFIED = 0;
+    // 正常。
+    MESSAGE_STATUS_NORMAL = 1;
+    // 已撤回 —— content 被清空。
+    MESSAGE_STATUS_REVOKED = 2;
+    // 已编辑 —— content 是编辑后的内容，edited_at 有值。
+    MESSAGE_STATUS_EDITED = 3;
+}
+
 // MessageInfo 一条消息。
 message MessageInfo {
     // 消息 ID。会话内单调递增。
@@ -129,9 +196,23 @@ message MessageInfo {
     MessageType type = 4;
     // 消息内容。文本消息是原文，图片消息是图片 URL，表情消息是表情字符，
     // 视频消息是视频 URL。
+    //
+    // **已撤回的消息这个字段是空串** —— 撤回后原内容不再下发。
     string content = 5;
     // 发送时间（Unix 秒）。
     int64 created_at = 6;
+    // 消息状态。缺省按 NORMAL 处理。
+    MessageStatus status = 7;
+    // 撤回时间（Unix 秒）。没撤回过是 0。
+    int64 revoked_at = 8;
+    // 最后一次编辑时间（Unix 秒）。没编辑过是 0。
+    int64 edited_at = 9;
+    // 这条消息被读过吗。true 表示有至少一个会话成员读过。
+    //
+    // 粗粒度的 —— 精确到「谁读了」用 GetReadReceipts 查。
+    // 这个字段是为了让消息列表**一次拉完**就能渲染「已读」标记，
+    // 不必对每条消息再发一个请求。
+    bool read = 10;
 }
 
 // SendMessageRequest 发消息。
@@ -219,6 +300,80 @@ message GetUnreadCountReply {
     uint32 unread_count = 1;
     // 各会话的未读数，key 是 conversation_id。只在没指定 conversation_id 时有值。
     map<uint64, uint32> per_conversation = 2;
+}
+
+// RevokeMessageRequest 撤回消息。
+message RevokeMessageRequest {
+    // 要撤回的消息 ID。
+    uint64 message_id = 1;
+}
+
+// RevokeMessageReply 撤回结果。
+message RevokeMessageReply {
+    // 撤回后的消息（状态 REVOKED，content 已清空）。
+    MessageInfo message = 1;
+}
+
+// EditMessageRequest 编辑消息。
+message EditMessageRequest {
+    // 要编辑的消息 ID。
+    uint64 message_id = 1;
+    // 新的消息内容。只能是文本消息，所以这里是纯文本。
+    string content = 2;
+}
+
+// EditMessageReply 编辑结果。
+message EditMessageReply {
+    // 编辑后的消息（状态 EDITED，edited_at 有值）。
+    MessageInfo message = 1;
+}
+
+// MarkMessagesReadRequest 标记已读。
+message MarkMessagesReadRequest {
+    // 会话 ID。
+    uint64 conversation_id = 1;
+    // 读到哪条为止（含）。这条及之前的消息都算已读。
+    //
+    // 0 表示不指定 —— 只更新回执，不动会话级未读数。
+    uint64 up_to_message_id = 2;
+    // 要不要同时清零会话级未读数。默认 true —— 客户端标记已读时
+    // 顺手清角标是常规行为。
+    //
+    // 用 optional：普通 bool 分不清「没传」和「传了 false」，
+    // 没传时按 true 处理（proto3 里 optional 才有 presence）。
+    optional bool clear_unread = 3;
+}
+
+// MarkMessagesReadReply 标记已读的结果。
+message MarkMessagesReadReply {
+    // 标记了多少条消息的已读回执。
+    uint32 marked_count = 1;
+    // 清零后的会话级未读数。clear_unread 为 false 时是原值。
+    uint32 unread_count = 2;
+}
+
+// ReadReceipt 一条已读回执。
+message ReadReceipt {
+    // 读的人 uid。
+    string user_id = 1;
+    // 读的时间（Unix 秒）。
+    int64 read_at = 2;
+}
+
+// GetReadReceiptsRequest 查已读回执。
+message GetReadReceiptsRequest {
+    // 会话 ID。
+    uint64 conversation_id = 1;
+    // 消息 ID。
+    uint64 message_id = 2;
+}
+
+// GetReadReceiptsReply 已读回执列表。
+message GetReadReceiptsReply {
+    // 读了这条消息的成员，按读的时间正序（先读的在前）。
+    repeated ReadReceipt receipts = 1;
+    // 读了这条消息的总人数。
+    uint32 read_count = 2;
 }
 
 // GetImageUploadTokenRequest 签发聊天图片直传凭证。

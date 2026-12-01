@@ -89,6 +89,13 @@ type PublishPayload struct {
 	Type           uint8  `json:"type"`
 	Content        string `json:"content"`
 	CreatedAt      int64  `json:"created_at"`
+	// Status 消息状态 1=正常 2=已撤回 3=已编辑。0 是老版本广播体的缺省值，
+	// 按「正常」处理。
+	Status uint8 `json:"status,omitempty"`
+	// RevokedAt 撤回时间（Unix 秒）。0 表示没撤回。
+	RevokedAt int64 `json:"revoked_at,omitempty"`
+	// EditedAt 最后编辑时间（Unix 秒）。0 表示没编辑。
+	EditedAt int64 `json:"edited_at,omitempty"`
 }
 
 // ConversationIDFromChannel 从频道名解析会话 id。channel 是频道名。

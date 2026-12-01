@@ -34,6 +34,21 @@ token 放在 query 里而不是 header —— 浏览器的 WebSocket API 不能�
 消息本身**不**通过发送方那条连接推回 —— 它走 Redis Pub/Sub 广播回来，
 所有连接（含发送方自己的其它端）都收到，路径统一。
 
+## 消息状态
+
+`message` 帧的 `data` 带三个可选字段，表示消息的当前状态：
+
+| 字段 | 含义 |
+|---|---|
+| `status` | 1=正常 2=已撤回 3=已编辑 |
+| `revoked_at` | 撤回时间（Unix 秒），0 表示没撤回 |
+| `edited_at` | 最后编辑时间（Unix 秒），0 表示没编辑 |
+
+**撤回和编辑复用同一个 `message` 帧**，没有单独的 revoke / edit 帧类型。
+客户端按 `message_id` 找到本地那条消息，改状态。
+
+细节见 [消息状态机](message-state.md)。
+
 ## 三种帧的语义
 
 - **`status` 查在线状态**。带 `user_id` 查一个人，带 `conversation_id` 查整个会话

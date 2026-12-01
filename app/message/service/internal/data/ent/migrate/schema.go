@@ -16,6 +16,9 @@ var (
 		{Name: "type", Type: field.TypeUint8, Comment: "消息类型 1=文本 2=图片 3=表情 4=视频", Default: 1},
 		{Name: "content", Type: field.TypeString, Comment: "消息内容/图片 URL/视频 URL"},
 		{Name: "created_at", Type: field.TypeTime, Comment: "发送时间"},
+		{Name: "status", Type: field.TypeUint8, Comment: "消息状态 1=正常 2=已撤回 3=已编辑", Default: 1},
+		{Name: "revoked_at", Type: field.TypeTime, Nullable: true, Comment: "撤回时间, 未撤回为 NULL"},
+		{Name: "edited_at", Type: field.TypeTime, Nullable: true, Comment: "最后编辑时间, 未编辑为 NULL"},
 	}
 	// MessagesTable holds the schema information for the "messages" table.
 	MessagesTable = &schema.Table{

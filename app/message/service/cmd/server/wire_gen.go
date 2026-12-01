@@ -73,7 +73,11 @@ func wireApp(bootstrap *conf.Bootstrap, registry *conf.Registry, logger *slog.Lo
 	client := storage.NewClient(confStorage, logger)
 	storageOptions := biz.NewStorageOptions(client, confStorage)
 	messageUsecase := biz.NewMessageUsecase(messageRepo, membershipAdapter, messagePublisher, unreadAdapter, memberListerAdapter, storageOptions, logger)
-	messageService := service.NewMessageService(messageUsecase)
+	readReceiptAdapter := data.NewReadReceiptAdapter(remoteConversationClient)
+	messageState := bootstrap.MessageState
+	stateOptions := biz.NewStateOptions(messageState)
+	stateUsecase := biz.NewStateUsecase(messageRepo, readReceiptAdapter, unreadAdapter, messagePublisher, stateOptions, logger)
+	messageService := service.NewMessageService(messageUsecase, stateUsecase)
 	grpcServer := server.NewGRPCServer(confServer, auth, provider, blacklistChecker, messageService)
 	checker := data.NewHealthChecker(dataData)
 	httpServer := server.NewHTTPServer(confServer, auth, provider, blacklistChecker, messageService, checker)

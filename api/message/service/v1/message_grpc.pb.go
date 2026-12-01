@@ -26,6 +26,10 @@ const (
 	Message_GetImageUploadToken_FullMethodName = "/api.message.v1.Message/GetImageUploadToken"
 	Message_GetVideoUploadToken_FullMethodName = "/api.message.v1.Message/GetVideoUploadToken"
 	Message_GetUnreadCount_FullMethodName      = "/api.message.v1.Message/GetUnreadCount"
+	Message_RevokeMessage_FullMethodName       = "/api.message.v1.Message/RevokeMessage"
+	Message_EditMessage_FullMethodName         = "/api.message.v1.Message/EditMessage"
+	Message_MarkMessagesRead_FullMethodName    = "/api.message.v1.Message/MarkMessagesRead"
+	Message_GetReadReceipts_FullMethodName     = "/api.message.v1.Message/GetReadReceipts"
 )
 
 // MessageClient is the client API for Message service.
@@ -77,6 +81,39 @@ type MessageClient interface {
 	GetVideoUploadToken(ctx context.Context, in *GetVideoUploadTokenRequest, opts ...grpc.CallOption) (*GetVideoUploadTokenReply, error)
 	// GetUnreadCount 查会话级未读数。不传 conversation_id 时返回所有会话的未读总数（角标用）。
 	GetUnreadCount(ctx context.Context, in *GetUnreadCountRequest, opts ...grpc.CallOption) (*GetUnreadCountReply, error)
+	// RevokeMessage 撤回一条消息。
+	//
+	// 只有发送者能撤回自己的消息，且只能在时间窗内撤回（默认 2 分钟）。
+	// 撤回后消息**仍���在库里**，只是内容被清空、状态改成 REVOKED ——
+	// 「这条消息存在过，但已被撤回」这个事实本身要保留（不然对方看到消息凭空消失，
+	// 不知道是撤回还是丢消息）。
+	//
+	// 幂等：撤回一条已撤回的消息返 MESSAGE_REVOKED，不报错。
+	RevokeMessage(ctx context.Context, in *RevokeMessageRequest, opts ...grpc.CallOption) (*RevokeMessageReply, error)
+	// EditMessage 编辑一条消息的内容。
+	//
+	// 只有发送者能编辑自己的消息，且只能在时间窗内编辑（默认 2 分钟）。
+	// 只有文本消息能编辑 —— 图片 / 表情 / 视频的 content 是 URL 或表情字符，
+	// 改了就对不上 OSS 上传时签的凭证校验。
+	//
+	// 编辑是**覆盖**不是追加：content 直接替换。编辑后仍可继续编辑（每次都刷新时间戳），
+	// 但不能编辑已撤回的消息。
+	EditMessage(ctx context.Context, in *EditMessageRequest, opts ...grpc.CallOption) (*EditMessageReply, error)
+	// MarkMessagesRead 标记一批消息已读。
+	//
+	// 与 MarkRead 的区别：MarkRead 清的是**会话级计数器**（未读数），
+	// 这个端点记录的是**逐条**的已读回执（谁在什么时候读了哪几条）。
+	//
+	// up_to_message_id 是「读到哪条为止」—— 语义跟消息 id 单调递增对齐，
+	// 客户端把当前看到的最后一条消息 id 传上来即可，不必逐条列举。
+	//
+	// 已读回执由 conversation 服务存 —— 「谁读了」是会话成员关系，不是消息属性。
+	MarkMessagesRead(ctx context.Context, in *MarkMessagesReadRequest, opts ...grpc.CallOption) (*MarkMessagesReadReply, error)
+	// GetReadReceipts 查一条消息的已读回执。
+	//
+	// 返回读了这条消息的成员列表（uid + 读的时间）。
+	// 只有会话成员能查 —— 别人不能通过这个端点探测「谁看了这条消息」。
+	GetReadReceipts(ctx context.Context, in *GetReadReceiptsRequest, opts ...grpc.CallOption) (*GetReadReceiptsReply, error)
 }
 
 type messageClient struct {
@@ -157,6 +194,46 @@ func (c *messageClient) GetUnreadCount(ctx context.Context, in *GetUnreadCountRe
 	return out, nil
 }
 
+func (c *messageClient) RevokeMessage(ctx context.Context, in *RevokeMessageRequest, opts ...grpc.CallOption) (*RevokeMessageReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevokeMessageReply)
+	err := c.cc.Invoke(ctx, Message_RevokeMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *messageClient) EditMessage(ctx context.Context, in *EditMessageRequest, opts ...grpc.CallOption) (*EditMessageReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EditMessageReply)
+	err := c.cc.Invoke(ctx, Message_EditMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *messageClient) MarkMessagesRead(ctx context.Context, in *MarkMessagesReadRequest, opts ...grpc.CallOption) (*MarkMessagesReadReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MarkMessagesReadReply)
+	err := c.cc.Invoke(ctx, Message_MarkMessagesRead_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *messageClient) GetReadReceipts(ctx context.Context, in *GetReadReceiptsRequest, opts ...grpc.CallOption) (*GetReadReceiptsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetReadReceiptsReply)
+	err := c.cc.Invoke(ctx, Message_GetReadReceipts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MessageServer is the server API for Message service.
 // All implementations must embed UnimplementedMessageServer
 // for forward compatibility.
@@ -206,6 +283,39 @@ type MessageServer interface {
 	GetVideoUploadToken(context.Context, *GetVideoUploadTokenRequest) (*GetVideoUploadTokenReply, error)
 	// GetUnreadCount 查会话级未读数。不传 conversation_id 时返回所有会话的未读总数（角标用）。
 	GetUnreadCount(context.Context, *GetUnreadCountRequest) (*GetUnreadCountReply, error)
+	// RevokeMessage 撤回一条消息。
+	//
+	// 只有发送者能撤回自己的消息，且只能在时间窗内撤回（默认 2 分钟）。
+	// 撤回后消息**仍���在库里**，只是内容被清空、状态改成 REVOKED ——
+	// 「这条消息存在过，但已被撤回」这个事实本身要保留（不然对方看到消息凭空消失，
+	// 不知道是撤回还是丢消息）。
+	//
+	// 幂等：撤回一条已撤回的消息返 MESSAGE_REVOKED，不报错。
+	RevokeMessage(context.Context, *RevokeMessageRequest) (*RevokeMessageReply, error)
+	// EditMessage 编辑一条消息的内容。
+	//
+	// 只有发送者能编辑自己的消息，且只能在时间窗内编辑（默认 2 分钟）。
+	// 只有文本消息能编辑 —— 图片 / 表情 / 视频的 content 是 URL 或表情字符，
+	// 改了就对不上 OSS 上传时签的凭证校验。
+	//
+	// 编辑是**覆盖**不是追加：content 直接替换。编辑后仍可继续编辑（每次都刷新时间戳），
+	// 但不能编辑已撤回的消息。
+	EditMessage(context.Context, *EditMessageRequest) (*EditMessageReply, error)
+	// MarkMessagesRead 标记一批消息已读。
+	//
+	// 与 MarkRead 的区别：MarkRead 清的是**会话级计数器**（未读数），
+	// 这个端点记录的是**逐条**的已读回执（谁在什么时候读了哪几条）。
+	//
+	// up_to_message_id 是「读到哪条为止」—— 语义跟消息 id 单调递增对齐，
+	// 客户端把当前看到的最后一条消息 id 传上来即可，不必逐条列举。
+	//
+	// 已读回执由 conversation 服务存 —— 「谁读了」是会话成员关系，不是消息属性。
+	MarkMessagesRead(context.Context, *MarkMessagesReadRequest) (*MarkMessagesReadReply, error)
+	// GetReadReceipts 查一条消息的已读回执。
+	//
+	// 返回读了这条消息的成员列表（uid + 读的时间）。
+	// 只有会话成员能查 —— 别人不能通过这个端点探测「谁看了这条消息」。
+	GetReadReceipts(context.Context, *GetReadReceiptsRequest) (*GetReadReceiptsReply, error)
 	mustEmbedUnimplementedMessageServer()
 }
 
@@ -236,6 +346,18 @@ func (UnimplementedMessageServer) GetVideoUploadToken(context.Context, *GetVideo
 }
 func (UnimplementedMessageServer) GetUnreadCount(context.Context, *GetUnreadCountRequest) (*GetUnreadCountReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetUnreadCount not implemented")
+}
+func (UnimplementedMessageServer) RevokeMessage(context.Context, *RevokeMessageRequest) (*RevokeMessageReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method RevokeMessage not implemented")
+}
+func (UnimplementedMessageServer) EditMessage(context.Context, *EditMessageRequest) (*EditMessageReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method EditMessage not implemented")
+}
+func (UnimplementedMessageServer) MarkMessagesRead(context.Context, *MarkMessagesReadRequest) (*MarkMessagesReadReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method MarkMessagesRead not implemented")
+}
+func (UnimplementedMessageServer) GetReadReceipts(context.Context, *GetReadReceiptsRequest) (*GetReadReceiptsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetReadReceipts not implemented")
 }
 func (UnimplementedMessageServer) mustEmbedUnimplementedMessageServer() {}
 func (UnimplementedMessageServer) testEmbeddedByValue()                 {}
@@ -384,6 +506,78 @@ func _Message_GetUnreadCount_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Message_RevokeMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MessageServer).RevokeMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Message_RevokeMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MessageServer).RevokeMessage(ctx, req.(*RevokeMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Message_EditMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EditMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MessageServer).EditMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Message_EditMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MessageServer).EditMessage(ctx, req.(*EditMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Message_MarkMessagesRead_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MarkMessagesReadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MessageServer).MarkMessagesRead(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Message_MarkMessagesRead_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MessageServer).MarkMessagesRead(ctx, req.(*MarkMessagesReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Message_GetReadReceipts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetReadReceiptsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MessageServer).GetReadReceipts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Message_GetReadReceipts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MessageServer).GetReadReceipts(ctx, req.(*GetReadReceiptsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Message_ServiceDesc is the grpc.ServiceDesc for Message service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -418,6 +612,22 @@ var Message_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetUnreadCount",
 			Handler:    _Message_GetUnreadCount_Handler,
+		},
+		{
+			MethodName: "RevokeMessage",
+			Handler:    _Message_RevokeMessage_Handler,
+		},
+		{
+			MethodName: "EditMessage",
+			Handler:    _Message_EditMessage_Handler,
+		},
+		{
+			MethodName: "MarkMessagesRead",
+			Handler:    _Message_MarkMessagesRead_Handler,
+		},
+		{
+			MethodName: "GetReadReceipts",
+			Handler:    _Message_GetReadReceipts_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

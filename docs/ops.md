@@ -181,6 +181,25 @@ MySQL 的 `max_connections` 要配得比这大（默认 151 不够）。调大�
 > Duration 用 **proto 格式**（`1800s` = 30 分钟），不能写 `30m` —— protojson 只认
 > s / ms / us / ns。bool 同理不能走 `${VAR}` 占位符。
 
+## 消息状态机的时间窗
+
+message 服务有一段独立配置（`message_state`），管撤回 / 编辑 / 已读回执：
+
+| 配置项 | 环境变量 | 默认 | 说明 |
+|---|---|---|---|
+| `revoke_window` | `MESSAGE_REVOKE_WINDOW` | 120s | 撤回时间窗。从**发送时间**算起 |
+| `edit_window` | `MESSAGE_EDIT_WINDOW` | 120s | 编辑时间窗。同样从发送时间算起 |
+| `track_read_receipts` | —— | true | 要不要记录已读回执 |
+
+窗口从**发送时间**算，不是从「第一次尝试撤回」算 —— 后者会让反复失败重试
+无限延长窗口，等于没有窗口。
+
+**配置漏填不会把功能关掉**：零值回退到代码里的默认窗（2 分钟）。
+`track_read_receipts` 用「禁用标志」的语义（缺省是**开着**）。
+
+已读回执的写发生在 conversation 服务（跨进程），下游不可达时 message 服务
+记 warn 并继续清未读数 —— 详见 [跨服务降级契约](cross-service.md)。
+
 ## 本地开发环境
 
 本地跑 chatroom 需要四个依赖：MySQL、Redis、Nacos、Jaeger。

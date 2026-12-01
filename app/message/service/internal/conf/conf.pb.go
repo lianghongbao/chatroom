@@ -31,7 +31,9 @@ type Bootstrap struct {
 	Observability *Observability `protobuf:"bytes,4,opt,name=observability,proto3" json:"observability,omitempty"`
 	Registry      *Registry      `protobuf:"bytes,5,opt,name=registry,proto3" json:"registry,omitempty"`
 	// 阿里云 OSS。聊天图片直传凭证的签发与校验都要用。
-	Storage       *Storage `protobuf:"bytes,6,opt,name=storage,proto3" json:"storage,omitempty"`
+	Storage *Storage `protobuf:"bytes,6,opt,name=storage,proto3" json:"storage,omitempty"`
+	// 消息状态机的时间窗配置（撤回 / 编辑 / 已读回执）。
+	MessageState  *MessageState `protobuf:"bytes,7,opt,name=message_state,json=messageState,proto3" json:"message_state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -108,6 +110,85 @@ func (x *Bootstrap) GetStorage() *Storage {
 	return nil
 }
 
+func (x *Bootstrap) GetMessageState() *MessageState {
+	if x != nil {
+		return x.MessageState
+	}
+	return nil
+}
+
+// 消息状态机配置。
+//
+// 时间窗是「业务规则」不是「技术参数」—— 撤回窗口多长是产品决策，
+// 放配置里是为了能按环境调整（测试环境放宽、生产收紧）而不改代码。
+type MessageState struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 撤回时间窗。从消息发出算起，超过这个时长就不能撤回了。
+	//
+	// 0 表示用默认值（2 分钟）。**不设上限** —— 有上限才能配，
+	// 但没有硬上限：产品想让客户能撤一整天也配得出来。
+	RevokeWindow *durationpb.Duration `protobuf:"bytes,1,opt,name=revoke_window,json=revokeWindow,proto3" json:"revoke_window,omitempty"`
+	// 编辑时间窗。从消息发出算起，超过就不能编辑了。0 表示默认（2 分钟）。
+	EditWindow *durationpb.Duration `protobuf:"bytes,2,opt,name=edit_window,json=editWindow,proto3" json:"edit_window,omitempty"`
+	// 已读回执是否记录。关掉的话 MarkMessagesRead 只清未读数，不写回执。
+	//
+	// 留空按 true 处理 —— 回执是默认能力，要关得显式关。
+	TrackReadReceipts *bool `protobuf:"varint,3,opt,name=track_read_receipts,json=trackReadReceipts,proto3,oneof" json:"track_read_receipts,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *MessageState) Reset() {
+	*x = MessageState{}
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MessageState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MessageState) ProtoMessage() {}
+
+func (x *MessageState) ProtoReflect() protoreflect.Message {
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MessageState.ProtoReflect.Descriptor instead.
+func (*MessageState) Descriptor() ([]byte, []int) {
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *MessageState) GetRevokeWindow() *durationpb.Duration {
+	if x != nil {
+		return x.RevokeWindow
+	}
+	return nil
+}
+
+func (x *MessageState) GetEditWindow() *durationpb.Duration {
+	if x != nil {
+		return x.EditWindow
+	}
+	return nil
+}
+
+func (x *MessageState) GetTrackReadReceipts() bool {
+	if x != nil && x.TrackReadReceipts != nil {
+		return *x.TrackReadReceipts
+	}
+	return false
+}
+
 // 阿里云 OSS。聊天图片直传凭证的签发与校验都要用。
 //
 // 字段语义跟 user / conversation 服务的 storage 段一致 —— 三边共用
@@ -148,7 +229,7 @@ type Storage struct {
 
 func (x *Storage) Reset() {
 	*x = Storage{}
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[1]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -160,7 +241,7 @@ func (x *Storage) String() string {
 func (*Storage) ProtoMessage() {}
 
 func (x *Storage) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[1]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -173,7 +254,7 @@ func (x *Storage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Storage.ProtoReflect.Descriptor instead.
 func (*Storage) Descriptor() ([]byte, []int) {
-	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{1}
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Storage) GetEndpoint() string {
@@ -269,7 +350,7 @@ type Registry struct {
 
 func (x *Registry) Reset() {
 	*x = Registry{}
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[2]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -281,7 +362,7 @@ func (x *Registry) String() string {
 func (*Registry) ProtoMessage() {}
 
 func (x *Registry) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[2]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -294,7 +375,7 @@ func (x *Registry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Registry.ProtoReflect.Descriptor instead.
 func (*Registry) Descriptor() ([]byte, []int) {
-	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{2}
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Registry) GetNacos() *Registry_Nacos {
@@ -314,7 +395,7 @@ type Server struct {
 
 func (x *Server) Reset() {
 	*x = Server{}
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[3]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -326,7 +407,7 @@ func (x *Server) String() string {
 func (*Server) ProtoMessage() {}
 
 func (x *Server) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[3]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -339,7 +420,7 @@ func (x *Server) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server.ProtoReflect.Descriptor instead.
 func (*Server) Descriptor() ([]byte, []int) {
-	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{3}
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Server) GetHttp() *Server_HTTP {
@@ -366,7 +447,7 @@ type Data struct {
 
 func (x *Data) Reset() {
 	*x = Data{}
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[4]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -378,7 +459,7 @@ func (x *Data) String() string {
 func (*Data) ProtoMessage() {}
 
 func (x *Data) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[4]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -391,7 +472,7 @@ func (x *Data) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Data.ProtoReflect.Descriptor instead.
 func (*Data) Descriptor() ([]byte, []int) {
-	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{4}
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Data) GetDatabase() *Data_Database {
@@ -436,7 +517,7 @@ type Auth struct {
 
 func (x *Auth) Reset() {
 	*x = Auth{}
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[5]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -448,7 +529,7 @@ func (x *Auth) String() string {
 func (*Auth) ProtoMessage() {}
 
 func (x *Auth) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[5]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -461,7 +542,7 @@ func (x *Auth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Auth.ProtoReflect.Descriptor instead.
 func (*Auth) Descriptor() ([]byte, []int) {
-	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{5}
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Auth) GetJwtSecret() string {
@@ -549,7 +630,7 @@ type Observability struct {
 
 func (x *Observability) Reset() {
 	*x = Observability{}
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[6]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -561,7 +642,7 @@ func (x *Observability) String() string {
 func (*Observability) ProtoMessage() {}
 
 func (x *Observability) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[6]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -574,7 +655,7 @@ func (x *Observability) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Observability.ProtoReflect.Descriptor instead.
 func (*Observability) Descriptor() ([]byte, []int) {
-	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{6}
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Observability) GetMetricsAddr() string {
@@ -624,7 +705,7 @@ type Registry_Nacos struct {
 
 func (x *Registry_Nacos) Reset() {
 	*x = Registry_Nacos{}
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[7]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -636,7 +717,7 @@ func (x *Registry_Nacos) String() string {
 func (*Registry_Nacos) ProtoMessage() {}
 
 func (x *Registry_Nacos) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[7]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -649,7 +730,7 @@ func (x *Registry_Nacos) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Registry_Nacos.ProtoReflect.Descriptor instead.
 func (*Registry_Nacos) Descriptor() ([]byte, []int) {
-	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{2, 0}
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{3, 0}
 }
 
 func (x *Registry_Nacos) GetServerAddresses() []string {
@@ -726,7 +807,7 @@ type Server_HTTP struct {
 
 func (x *Server_HTTP) Reset() {
 	*x = Server_HTTP{}
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[8]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -738,7 +819,7 @@ func (x *Server_HTTP) String() string {
 func (*Server_HTTP) ProtoMessage() {}
 
 func (x *Server_HTTP) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[8]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -751,7 +832,7 @@ func (x *Server_HTTP) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_HTTP.ProtoReflect.Descriptor instead.
 func (*Server_HTTP) Descriptor() ([]byte, []int) {
-	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{3, 0}
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{4, 0}
 }
 
 func (x *Server_HTTP) GetNetwork() string {
@@ -786,7 +867,7 @@ type Server_GRPC struct {
 
 func (x *Server_GRPC) Reset() {
 	*x = Server_GRPC{}
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[9]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -798,7 +879,7 @@ func (x *Server_GRPC) String() string {
 func (*Server_GRPC) ProtoMessage() {}
 
 func (x *Server_GRPC) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[9]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -811,7 +892,7 @@ func (x *Server_GRPC) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_GRPC.ProtoReflect.Descriptor instead.
 func (*Server_GRPC) Descriptor() ([]byte, []int) {
-	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{3, 1}
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{4, 1}
 }
 
 func (x *Server_GRPC) GetNetwork() string {
@@ -860,7 +941,7 @@ type Data_Database struct {
 
 func (x *Data_Database) Reset() {
 	*x = Data_Database{}
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[10]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -872,7 +953,7 @@ func (x *Data_Database) String() string {
 func (*Data_Database) ProtoMessage() {}
 
 func (x *Data_Database) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[10]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -885,7 +966,7 @@ func (x *Data_Database) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Data_Database.ProtoReflect.Descriptor instead.
 func (*Data_Database) Descriptor() ([]byte, []int) {
-	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{4, 0}
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{5, 0}
 }
 
 func (x *Data_Database) GetDriver() string {
@@ -960,7 +1041,7 @@ type Data_Redis struct {
 
 func (x *Data_Redis) Reset() {
 	*x = Data_Redis{}
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[11]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -972,7 +1053,7 @@ func (x *Data_Redis) String() string {
 func (*Data_Redis) ProtoMessage() {}
 
 func (x *Data_Redis) ProtoReflect() protoreflect.Message {
-	mi := &file_message_service_internal_conf_conf_proto_msgTypes[11]
+	mi := &file_message_service_internal_conf_conf_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -985,7 +1066,7 @@ func (x *Data_Redis) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Data_Redis.ProtoReflect.Descriptor instead.
 func (*Data_Redis) Descriptor() ([]byte, []int) {
-	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{4, 1}
+	return file_message_service_internal_conf_conf_proto_rawDescGZIP(), []int{5, 1}
 }
 
 func (x *Data_Redis) GetNetwork() string {
@@ -1034,14 +1115,21 @@ var File_message_service_internal_conf_conf_proto protoreflect.FileDescriptor
 
 const file_message_service_internal_conf_conf_proto_rawDesc = "" +
 	"\n" +
-	"(message/service/internal/conf/conf.proto\x12\x15chatroom.message.conf\x1a\x1egoogle/protobuf/duration.proto\"\xe7\x02\n" +
+	"(message/service/internal/conf/conf.proto\x12\x15chatroom.message.conf\x1a\x1egoogle/protobuf/duration.proto\"\xb1\x03\n" +
 	"\tBootstrap\x125\n" +
 	"\x06server\x18\x01 \x01(\v2\x1d.chatroom.message.conf.ServerR\x06server\x12/\n" +
 	"\x04data\x18\x02 \x01(\v2\x1b.chatroom.message.conf.DataR\x04data\x12/\n" +
 	"\x04auth\x18\x03 \x01(\v2\x1b.chatroom.message.conf.AuthR\x04auth\x12J\n" +
 	"\robservability\x18\x04 \x01(\v2$.chatroom.message.conf.ObservabilityR\robservability\x12;\n" +
 	"\bregistry\x18\x05 \x01(\v2\x1f.chatroom.message.conf.RegistryR\bregistry\x128\n" +
-	"\astorage\x18\x06 \x01(\v2\x1e.chatroom.message.conf.StorageR\astorage\"\xa8\x03\n" +
+	"\astorage\x18\x06 \x01(\v2\x1e.chatroom.message.conf.StorageR\astorage\x12H\n" +
+	"\rmessage_state\x18\a \x01(\v2#.chatroom.message.conf.MessageStateR\fmessageState\"\xd7\x01\n" +
+	"\fMessageState\x12>\n" +
+	"\rrevoke_window\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\frevokeWindow\x12:\n" +
+	"\vedit_window\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\n" +
+	"editWindow\x123\n" +
+	"\x13track_read_receipts\x18\x03 \x01(\bH\x00R\x11trackReadReceipts\x88\x01\x01B\x16\n" +
+	"\x14_track_read_receipts\"\xa8\x03\n" +
 	"\aStorage\x12\x1a\n" +
 	"\bendpoint\x18\x01 \x01(\tR\bendpoint\x12\x16\n" +
 	"\x06bucket\x18\x02 \x01(\tR\x06bucket\x12\x16\n" +
@@ -1131,49 +1219,53 @@ func file_message_service_internal_conf_conf_proto_rawDescGZIP() []byte {
 	return file_message_service_internal_conf_conf_proto_rawDescData
 }
 
-var file_message_service_internal_conf_conf_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_message_service_internal_conf_conf_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_message_service_internal_conf_conf_proto_goTypes = []any{
 	(*Bootstrap)(nil),           // 0: chatroom.message.conf.Bootstrap
-	(*Storage)(nil),             // 1: chatroom.message.conf.Storage
-	(*Registry)(nil),            // 2: chatroom.message.conf.Registry
-	(*Server)(nil),              // 3: chatroom.message.conf.Server
-	(*Data)(nil),                // 4: chatroom.message.conf.Data
-	(*Auth)(nil),                // 5: chatroom.message.conf.Auth
-	(*Observability)(nil),       // 6: chatroom.message.conf.Observability
-	(*Registry_Nacos)(nil),      // 7: chatroom.message.conf.Registry.Nacos
-	(*Server_HTTP)(nil),         // 8: chatroom.message.conf.Server.HTTP
-	(*Server_GRPC)(nil),         // 9: chatroom.message.conf.Server.GRPC
-	(*Data_Database)(nil),       // 10: chatroom.message.conf.Data.Database
-	(*Data_Redis)(nil),          // 11: chatroom.message.conf.Data.Redis
-	(*durationpb.Duration)(nil), // 12: google.protobuf.Duration
+	(*MessageState)(nil),        // 1: chatroom.message.conf.MessageState
+	(*Storage)(nil),             // 2: chatroom.message.conf.Storage
+	(*Registry)(nil),            // 3: chatroom.message.conf.Registry
+	(*Server)(nil),              // 4: chatroom.message.conf.Server
+	(*Data)(nil),                // 5: chatroom.message.conf.Data
+	(*Auth)(nil),                // 6: chatroom.message.conf.Auth
+	(*Observability)(nil),       // 7: chatroom.message.conf.Observability
+	(*Registry_Nacos)(nil),      // 8: chatroom.message.conf.Registry.Nacos
+	(*Server_HTTP)(nil),         // 9: chatroom.message.conf.Server.HTTP
+	(*Server_GRPC)(nil),         // 10: chatroom.message.conf.Server.GRPC
+	(*Data_Database)(nil),       // 11: chatroom.message.conf.Data.Database
+	(*Data_Redis)(nil),          // 12: chatroom.message.conf.Data.Redis
+	(*durationpb.Duration)(nil), // 13: google.protobuf.Duration
 }
 var file_message_service_internal_conf_conf_proto_depIdxs = []int32{
-	3,  // 0: chatroom.message.conf.Bootstrap.server:type_name -> chatroom.message.conf.Server
-	4,  // 1: chatroom.message.conf.Bootstrap.data:type_name -> chatroom.message.conf.Data
-	5,  // 2: chatroom.message.conf.Bootstrap.auth:type_name -> chatroom.message.conf.Auth
-	6,  // 3: chatroom.message.conf.Bootstrap.observability:type_name -> chatroom.message.conf.Observability
-	2,  // 4: chatroom.message.conf.Bootstrap.registry:type_name -> chatroom.message.conf.Registry
-	1,  // 5: chatroom.message.conf.Bootstrap.storage:type_name -> chatroom.message.conf.Storage
-	7,  // 6: chatroom.message.conf.Registry.nacos:type_name -> chatroom.message.conf.Registry.Nacos
-	8,  // 7: chatroom.message.conf.Server.http:type_name -> chatroom.message.conf.Server.HTTP
-	9,  // 8: chatroom.message.conf.Server.grpc:type_name -> chatroom.message.conf.Server.GRPC
-	10, // 9: chatroom.message.conf.Data.database:type_name -> chatroom.message.conf.Data.Database
-	11, // 10: chatroom.message.conf.Data.redis:type_name -> chatroom.message.conf.Data.Redis
-	12, // 11: chatroom.message.conf.Auth.token_ttl:type_name -> google.protobuf.Duration
-	12, // 12: chatroom.message.conf.Auth.login_lock_ttl:type_name -> google.protobuf.Duration
-	12, // 13: chatroom.message.conf.Auth.access_ttl:type_name -> google.protobuf.Duration
-	12, // 14: chatroom.message.conf.Auth.refresh_ttl:type_name -> google.protobuf.Duration
-	12, // 15: chatroom.message.conf.Server.HTTP.timeout:type_name -> google.protobuf.Duration
-	12, // 16: chatroom.message.conf.Server.GRPC.timeout:type_name -> google.protobuf.Duration
-	12, // 17: chatroom.message.conf.Data.Database.conn_max_lifetime:type_name -> google.protobuf.Duration
-	12, // 18: chatroom.message.conf.Data.Database.conn_max_idle_time:type_name -> google.protobuf.Duration
-	12, // 19: chatroom.message.conf.Data.Redis.read_timeout:type_name -> google.protobuf.Duration
-	12, // 20: chatroom.message.conf.Data.Redis.write_timeout:type_name -> google.protobuf.Duration
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	4,  // 0: chatroom.message.conf.Bootstrap.server:type_name -> chatroom.message.conf.Server
+	5,  // 1: chatroom.message.conf.Bootstrap.data:type_name -> chatroom.message.conf.Data
+	6,  // 2: chatroom.message.conf.Bootstrap.auth:type_name -> chatroom.message.conf.Auth
+	7,  // 3: chatroom.message.conf.Bootstrap.observability:type_name -> chatroom.message.conf.Observability
+	3,  // 4: chatroom.message.conf.Bootstrap.registry:type_name -> chatroom.message.conf.Registry
+	2,  // 5: chatroom.message.conf.Bootstrap.storage:type_name -> chatroom.message.conf.Storage
+	1,  // 6: chatroom.message.conf.Bootstrap.message_state:type_name -> chatroom.message.conf.MessageState
+	13, // 7: chatroom.message.conf.MessageState.revoke_window:type_name -> google.protobuf.Duration
+	13, // 8: chatroom.message.conf.MessageState.edit_window:type_name -> google.protobuf.Duration
+	8,  // 9: chatroom.message.conf.Registry.nacos:type_name -> chatroom.message.conf.Registry.Nacos
+	9,  // 10: chatroom.message.conf.Server.http:type_name -> chatroom.message.conf.Server.HTTP
+	10, // 11: chatroom.message.conf.Server.grpc:type_name -> chatroom.message.conf.Server.GRPC
+	11, // 12: chatroom.message.conf.Data.database:type_name -> chatroom.message.conf.Data.Database
+	12, // 13: chatroom.message.conf.Data.redis:type_name -> chatroom.message.conf.Data.Redis
+	13, // 14: chatroom.message.conf.Auth.token_ttl:type_name -> google.protobuf.Duration
+	13, // 15: chatroom.message.conf.Auth.login_lock_ttl:type_name -> google.protobuf.Duration
+	13, // 16: chatroom.message.conf.Auth.access_ttl:type_name -> google.protobuf.Duration
+	13, // 17: chatroom.message.conf.Auth.refresh_ttl:type_name -> google.protobuf.Duration
+	13, // 18: chatroom.message.conf.Server.HTTP.timeout:type_name -> google.protobuf.Duration
+	13, // 19: chatroom.message.conf.Server.GRPC.timeout:type_name -> google.protobuf.Duration
+	13, // 20: chatroom.message.conf.Data.Database.conn_max_lifetime:type_name -> google.protobuf.Duration
+	13, // 21: chatroom.message.conf.Data.Database.conn_max_idle_time:type_name -> google.protobuf.Duration
+	13, // 22: chatroom.message.conf.Data.Redis.read_timeout:type_name -> google.protobuf.Duration
+	13, // 23: chatroom.message.conf.Data.Redis.write_timeout:type_name -> google.protobuf.Duration
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_message_service_internal_conf_conf_proto_init() }
@@ -1181,13 +1273,14 @@ func file_message_service_internal_conf_conf_proto_init() {
 	if File_message_service_internal_conf_conf_proto != nil {
 		return
 	}
+	file_message_service_internal_conf_conf_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_message_service_internal_conf_conf_proto_rawDesc), len(file_message_service_internal_conf_conf_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -30,4 +30,8 @@ func init() {
 	messageDescCreatedAt := messageFields[5].Descriptor()
 	// message.DefaultCreatedAt holds the default value on creation for the created_at field.
 	message.DefaultCreatedAt = messageDescCreatedAt.Default.(func() time.Time)
+	// messageDescStatus is the schema descriptor for status field.
+	messageDescStatus := messageFields[6].Descriptor()
+	// message.DefaultStatus holds the default value on creation for the status field.
+	message.DefaultStatus = messageDescStatus.Default.(uint8)
 }

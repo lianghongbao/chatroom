@@ -5,6 +5,7 @@ package ent
 import (
 	"chatroom/app/conversation/service/internal/data/ent/conversation"
 	"chatroom/app/conversation/service/internal/data/ent/conversationmember"
+	"chatroom/app/conversation/service/internal/data/ent/readreceipt"
 	"context"
 	"errors"
 	"fmt"
@@ -76,6 +77,7 @@ func checkColumn(t, c string) error {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
 			conversation.Table:       conversation.ValidColumn,
 			conversationmember.Table: conversationmember.ValidColumn,
+			readreceipt.Table:        readreceipt.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)
